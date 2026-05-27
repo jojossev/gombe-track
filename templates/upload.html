@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+{% block title %}Upload - GombeTrack{% endblock %}
+
+{% block content %}
+<section class="page-hero mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <span class="hero-badge">ANPR & capture terrain</span>
+      <h2 class="h4 mt-2 mb-0">Analyse intelligente de plaque</h2>
+      <small class="text-muted">Chargez une image, capturez le GPS, et générez un passage en un flux unique.</small>
+    </div>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('alerts_page') }}">Voir les alertes</a>
+  </div>
+</section>
+
+<div class="row g-3 align-items-stretch">
+  <div class="col-lg-5">
+    <form id="upload-form" class="card card-body shadow-sm h-100" enctype="multipart/form-data">
+      <h2 class="h5 mb-3">Lecture automatique plaque</h2>
+      <div class="mb-3">
+        <label for="image" class="form-label">Image vehicule (JPG/PNG/BMP)</label>
+        <input class="form-control" type="file" id="image" name="image" accept=".jpg,.jpeg,.png,.bmp" required>
+      </div>
+      <div class="mb-3">
+        <label for="lieu" class="form-label">Lieu du passage</label>
+        <input class="form-control" id="lieu" name="lieu" placeholder="Ex: Boulevard du 30 Juin">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Coordonnees GPS du passage</label>
+        <div class="row g-2">
+          <div class="col-md-5">
+            <input class="form-control" id="latitude" name="latitude" placeholder="Latitude" readonly>
+          </div>
+          <div class="col-md-5">
+            <input class="form-control" id="longitude" name="longitude" placeholder="Longitude" readonly>
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-outline-secondary w-100" id="btn-gps" type="button">GPS</button>
+          </div>
+        </div>
+        <small id="gps-state" class="text-muted">Coordonnées non capturées</small>
+      </div>
+      <div class="mb-3">
+        <label for="plaque_manuelle" class="form-label">Plaque manuelle (secours)</label>
+        <input class="form-control" id="plaque_manuelle" name="plaque_manuelle" placeholder="Ex: AB123CD">
+        <small class="text-muted">Utilisée uniquement si la détection automatique échoue.</small>
+      </div>
+      <button class="btn btn-primary" type="submit">Traiter l'image</button>
+    </form>
+  </div>
+  <div class="col-lg-7">
+    <div class="card card-body shadow-sm h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="h6 mb-0">Resultat en direct</h3>
+        <span class="badge text-bg-primary">ANPR</span>
+      </div>
+      <div id="result-view" class="result-friendly-view flex-grow-1">
+        <div class="text-muted">En attente de traitement...</div>
+      </div>
+      <small class="text-muted mt-2">Astuce: utilisez le bouton GPS avant de lancer l'analyse.</small>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const form = document.getElementById("upload-form");
+const resultView = document.getElementById("result-view");
+const gpsState = document.getElementById("gps-state");
+const latInput = document.getElementById("latitude");
+const lngInput = document.getElementById("longitude");
+const gpsButton = document.getElementById("btn-gps");
+
+function setGpsState(message, isError = false) {
+  gpsState.textContent = message;
+  gpsState.classList.toggle("text-danger", isError);
+  gpsState.classList.toggle("text-muted", !isError);
+}
+
+async function captureGps() {
+  if (!navigator.geolocation) {
+    setGpsState("Geolocalisation non supportee", true);
+    return;
+  }
+  gpsButton.disabled = true;
+  setGpsState("Recuperation GPS...");
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const lat = Number(position.coords.latitude).toFixed(6);
+      const lng = Number(position.coords.longitude).toFixed(6);
+      latInput.value = lat;
+      lngInput.value = lng;
+      setGpsState(`GPS capture: ${lat}, ${lng}`);
+      gpsButton.disabled = false;
+    },
+    (error) => {
+      setGpsState(error.message || "Impossible de recuperer la position", true);
+      gpsButton.disabled = false;
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
+
+gpsButton.addEventListener("click", captureGps);
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function displayDate(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("fr-FR");
+}
+
+function detectionLabel(method) {
+  const labels = {
+    auto: "Detection automatique",
+    manual_input: "Saisie manuelle",
+    ocr_full_image_fallback: "OCR de secours (image complete)",
+    ocr_fuzzy_db_match: "Correction intelligente",
+  };
+  return labels[method] || method || "-";
+}
+
+function statusLabel(status) {
+  const labels = {
+    autorise: "Autorise",
+    vole: "Vole",
+    interdit: "Interdit",
+    sous_enquete: "Sous enquete",
+    inconnu: "Inconnu",
+    no_plate_detected: "Plaque non detectee",
+  };
+  return labels[status] || status || "-";
+}
+
+function statusBadgeClass(status) {
+  if (status === "autorise") return "text-bg-success";
+  if (status === "vole" || status === "interdit") return "text-bg-danger";
+  if (status === "sous_enquete") return "text-bg-warning";
+  return "text-bg-secondary";
+}
+
+function alertTypeLabel(type) {
+  const labels = {
+    vole: "Volé",
+    interdit: "Interdit",
+    sous_enquete: "Sous enquête",
+    admin_non_conforme: "Pas en ordre administrativement",
+  };
+  return labels[type] || type || "-";
+}
+
+function renderAdminComplianceBlock(adminCompliance) {
+  if (!adminCompliance) return "";
+  const globalOk = Boolean(adminCompliance.statut_global_ok);
+  const items = adminCompliance.items || [];
+  const rows = items
+    .map((item) => {
+      const icon = item.en_ordre ? "☑" : "☐";
+      const verifier = item.verifie_par ? ` — vérifié par ${item.verifie_par}` : "";
+      let status = "";
+      if (item.expired) status = " (expiré)";
+      else if (item.never_verified) status = " (non vérifié)";
+      const expiry =
+        item.date_expiration && item.validity_days
+          ? ` — expire le ${item.date_expiration}`
+          : item.validity_days == null
+            ? " — validité permanente"
+            : "";
+      return `<li>${icon} <strong>${escapeHtml(item.label)}</strong>${escapeHtml(status)}${escapeHtml(verifier)}${escapeHtml(expiry)}</li>`;
+    })
+    .join("");
+  return `
+    <div class="result-detail-card mb-2">
+      <h6 class="mb-2">Statut administratif RDC</h6>
+      <span class="badge ${globalOk ? "text-bg-success" : "text-bg-danger"} mb-2">${escapeHtml(adminCompliance.statut_global || (globalOk ? "EN ORDRE" : "PAS EN ORDRE"))}</span>
+      <ul class="list-unstyled small mb-0">${rows}</ul>
+      ${
+        !globalOk
+          ? '<small class="text-danger d-block mt-2">Alerte générée : véhicule pas en ordre administrativement.</small>'
+          : ""
+      }
+    </div>
+  `;
+}
+
+function payloadImagePath(payload) {
+  return payload.image_path || payload.passage?.image_associee || payload.alert?.image_associee || "";
+}
+
+function imageThumb(path, altText) {
+  if (!path) return '<div class="text-muted small">Non disponible</div>';
+  const src = `/${String(path).replace(/^\/+/, "")}`;
+  return `<img src="${src}" class="result-preview-img-sm" alt="${escapeHtml(altText)}">`;
+}
+
+function renderError(message) {
+  resultView.innerHTML = `
+    <div class="alert alert-danger mb-0">
+      <strong>Erreur</strong><br>${escapeHtml(message)}
+    </div>
+  `;
+}
+
+function renderNoPlate(payload) {
+  const fallback = payload.fallback_ocr || {};
+  const passage = payload.passage || {};
+  const imagePath = payloadImagePath(payload);
+  const imageHtml = imagePath
+    ? `<img src="/${imagePath.replace(/^\/+/, "")}" class="result-preview-img" alt="Capture vehicule">`
+    : '<div class="text-muted small">Image non disponible</div>';
+  resultView.innerHTML = `
+    <div class="alert alert-warning mb-3">
+      <strong>Plaque non detectee automatiquement.</strong><br>
+      Le passage a ete enregistre avec la plaque <code>${escapeHtml(passage.plaque || "INCONNUE")}</code>.
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="result-detail-card mb-2">
+          <h6 class="mb-2">Passage enregistre</h6>
+          <ul class="list-unstyled small mb-0">
+            <li><strong>Lieu:</strong> ${escapeHtml(passage.lieu || "-")}</li>
+            <li><strong>Date/heure:</strong> ${escapeHtml(displayDate(passage.date_heure))}</li>
+            <li><strong>Latitude:</strong> ${escapeHtml(passage.latitude ?? "-")}</li>
+            <li><strong>Longitude:</strong> ${escapeHtml(passage.longitude ?? "-")}</li>
+          </ul>
+        </div>
+        <div class="result-detail-card">
+          <h6 class="mb-2">Lecture OCR de secours</h6>
+          <ul class="list-unstyled small mb-0">
+            <li><strong>Texte brut:</strong> ${escapeHtml(fallback.raw || "-")}</li>
+            <li><strong>Normalise:</strong> ${escapeHtml(fallback.normalized || "-")}</li>
+            <li><strong>Format attendu:</strong> ${escapeHtml(fallback.expected_format || "-")}</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-lg-5">${imageHtml}</div>
+    </div>
+  `;
+}
+
+function renderSuccess(payload) {
+  const passage = payload.passage || {};
+  const vehicle = payload.vehicle || {};
+  const alert = payload.alert || null;
+  const ownerName = `${vehicle.proprietaire_prenom || ""} ${vehicle.proprietaire_nom || ""}`.trim();
+  const plateValue = payload.plate?.normalized || passage.plaque || "-";
+  const status = payload.status || "inconnu";
+  const imagePath = payloadImagePath(payload);
+  const imageHtml = imagePath
+    ? `<img src="/${imagePath.replace(/^\/+/, "")}" class="result-preview-img" alt="Capture vehicule">`
+    : '<div class="text-muted small">Image non disponible</div>';
+  const vehiclePhotoHtml = imageThumb(vehicle.photo_path, "Photo du véhicule");
+  const ownerPhotoHtml = imageThumb(vehicle.proprietaire_photo_path, "Photo du propriétaire");
+
+  resultView.innerHTML = `
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <span class="badge text-bg-primary">Plaque: ${escapeHtml(plateValue)}</span>
+      <span class="badge ${statusBadgeClass(status)}">Statut: ${escapeHtml(statusLabel(status))}</span>
+      <span class="badge text-bg-info">Methode: ${escapeHtml(detectionLabel(payload.detection_method))}</span>
+      <span class="badge ${payload.vehicle_found ? "text-bg-success" : "text-bg-secondary"}">${payload.vehicle_found ? "Vehicule connu" : "Vehicule non trouve"}</span>
+      ${alert ? `<span class="badge ${alert.type_alerte === "admin_non_conforme" ? "text-bg-dark" : "text-bg-danger"}">Alerte #${escapeHtml(alert.id)}</span>` : ""}
+      ${payload.admin_compliance && !payload.admin_compliance.statut_global_ok ? '<span class="badge text-bg-dark">Admin non conforme</span>' : ""}
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="result-detail-card mb-2">
+          <h6 class="mb-2">Informations passage</h6>
+          <ul class="list-unstyled small mb-0">
+            <li><strong>Lieu:</strong> ${escapeHtml(passage.lieu || "-")}</li>
+            <li><strong>Date/heure:</strong> ${escapeHtml(displayDate(passage.date_heure))}</li>
+            <li><strong>Latitude:</strong> ${escapeHtml(passage.latitude ?? "-")}</li>
+            <li><strong>Longitude:</strong> ${escapeHtml(passage.longitude ?? "-")}</li>
+          </ul>
+        </div>
+        ${payload.vehicle_found ? `
+        <div class="result-detail-card mb-2">
+          <h6 class="mb-2">Vehicule en base</h6>
+          <ul class="list-unstyled small mb-0">
+            <li><strong>Marque:</strong> ${escapeHtml(vehicle.marque || "-")}</li>
+            <li><strong>Modele:</strong> ${escapeHtml(vehicle.modele || "-")}</li>
+            <li><strong>Couleur:</strong> ${escapeHtml(vehicle.couleur || "-")}</li>
+            <li><strong>Proprietaire:</strong> ${escapeHtml(ownerName || "-")}</li>
+          </ul>
+        </div>` : ""}
+        ${payload.vehicle_found ? `
+        <div class="result-detail-card mb-2">
+          <h6 class="mb-2">Photos liees</h6>
+          <div class="row g-2">
+            <div class="col-6">
+              <small class="text-muted d-block mb-1">Vehicule</small>
+              ${vehiclePhotoHtml}
+            </div>
+            <div class="col-6">
+              <small class="text-muted d-block mb-1">Proprietaire</small>
+              ${ownerPhotoHtml}
+            </div>
+          </div>
+        </div>` : ""}
+        ${renderAdminComplianceBlock(payload.admin_compliance)}
+        ${alert ? `
+        <div class="alert ${alert.type_alerte === "admin_non_conforme" ? "alert-dark" : "alert-danger"} mb-0">
+          <strong>Alerte generee</strong><br>
+          Type: ${escapeHtml(alertTypeLabel(alert.type_alerte))} | Lieu: ${escapeHtml(alert.lieu || "-")}
+        </div>` : ""}
+      </div>
+      <div class="col-lg-5">${imageHtml}</div>
+    </div>
+  `;
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  resultView.innerHTML = `
+    <div class="d-flex align-items-center gap-2 text-muted">
+      <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
+      <span>Analyse en cours, veuillez patienter...</span>
+    </div>
+  `;
+  try {
+    const data = new FormData(form);
+    const response = await fetch("/upload", { method: "POST", body: data });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `Erreur ${response.status}`);
+    if (payload.status === "no_plate_detected") {
+      renderNoPlate(payload);
+      return;
+    }
+    renderSuccess(payload);
+  } catch (error) {
+    renderError(error.message || "Impossible de traiter l'image.");
+  }
+});
+
+if (window.GTSearch) {
+  GTSearch.bindVehicleAutocomplete(document.getElementById("plaque_manuelle"));
+}
+</script>
+{% endblock %}

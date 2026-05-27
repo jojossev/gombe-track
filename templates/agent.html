@@ -1,0 +1,1194 @@
+{% extends "base.html" %}
+{% block title %}Espace Agent - GombeTrack{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h2 class="h4 mb-0">Tableau de bord agent</h2>
+    <small class="text-muted">Opérations terrain et interventions en temps réel</small>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('upload') }}">Scanner plaque</a>
+    <button class="btn btn-outline-danger btn-sm" id="btn-refresh-agent" type="button">Rafraîchir</button>
+    <a class="btn btn-outline-secondary btn-sm" href="/agent/export/activity.csv">Mon rapport CSV</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card card-body shadow-sm">
+      <small class="text-muted">Alertes actives</small>
+      <div class="h3 mb-0" id="kpi-agent-alertes">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-body shadow-sm">
+      <small class="text-muted">Véhicules recherchés</small>
+      <div class="h3 mb-0" id="kpi-agent-recherches">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-body shadow-sm">
+      <small class="text-muted">Passages récents</small>
+      <div class="h3 mb-0" id="kpi-agent-passages">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-body shadow-sm">
+      <small class="text-muted">Notifications non lues</small>
+      <div class="h3 mb-0" id="kpi-agent-notifs">0</div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-body shadow-sm mb-4">
+  <div class="row g-2 align-items-center">
+    <div class="col-md-3">
+      <input id="agent-zone" class="form-control" placeholder="Zone (commune/rue)">
+    </div>
+    <div class="col-md-3">
+      <input id="search-plaque" class="form-control" placeholder="Recherche plaque">
+    </div>
+    <div class="col-md-2">
+      <button id="btn-share-location" class="btn btn-outline-success w-100" type="button">Partager position</button>
+    </div>
+    <div class="col-md-2">
+      <button id="btn-agent-search" class="btn btn-outline-primary w-100" type="button">Recherche rapide</button>
+    </div>
+    <div class="col-md-2">
+      <a href="{{ url_for('map_page') }}" class="btn btn-outline-secondary w-100">Carte</a>
+    </div>
+  </div>
+  <small class="text-muted mt-2" id="agent-location-state">Position non partagée</small>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#agent-tab-alertes">Alertes</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#agent-tab-passages">Passages</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#agent-tab-signalement">Signalement terrain</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#agent-tab-notifs">Notifications</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#agent-tab-messages">Messagerie</button></li>
+</ul>
+
+<div class="tab-content border border-top-0 p-3 tab-panel-surface">
+  <div class="tab-pane fade show active" id="agent-tab-alertes">
+    <div class="row g-2 mb-2">
+      <div class="col-md-3">
+        <select id="agent-alert-status" class="form-select">
+          <option value="">Tous statuts</option>
+          <option value="envoyee">Envoyée</option>
+          <option value="intervention_en_cours">Intervention en cours</option>
+          <option value="traitee">Traitée</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <input id="agent-alert-radius-km" class="form-control" type="number" min="1" step="1" placeholder="Rayon km (optionnel)">
+      </div>
+      <div class="col-md-3">
+        <button class="btn btn-outline-secondary w-100" type="button" id="btn-load-alerts">Charger alertes</button>
+      </div>
+    </div>
+    <small class="text-muted d-block mb-2">Total: <span id="agent-alerts-count">0</span> alerte(s)</small>
+    <div class="table-responsive mb-2">
+      <table class="table table-striped align-middle mb-0 alerts-result-table" id="agent-alerts-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Plaque</th>
+            <th>Type</th>
+            <th>Statut</th>
+            <th>Date</th>
+            <th>Lieu</th>
+            <th>Image</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="agent-alerts-table-body">
+          <tr>
+            <td colspan="8" class="text-center py-3"><span class="text-muted">Chargement...</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row g-2" id="agent-alert-action-row">
+      <div class="col-md-2"><input id="intervention-alert-id" class="form-control" placeholder="ID alerte"></div>
+      <div class="col-md-4"><input id="intervention-comment" class="form-control" placeholder="Commentaire"></div>
+      <div class="col-md-6 d-flex flex-wrap gap-2">
+        <button class="btn btn-primary btn-sm" id="btn-alert-take" type="button">Prendre en charge</button>
+        <button class="btn btn-success btn-sm" id="btn-alert-close" type="button">Clore</button>
+        <button class="btn btn-warning btn-sm" id="btn-alert-escalate" type="button">Remonter</button>
+        <button class="btn btn-danger btn-sm" id="btn-alert-reject" type="button">Refuser</button>
+        <button class="btn btn-outline-dark btn-sm" id="btn-alert-reinforce" type="button">Demander renfort</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="agent-tab-passages">
+    <div class="row g-2 mb-2">
+      <div class="col-md-3"><input id="passage-date-debut" class="form-control" type="datetime-local"></div>
+      <div class="col-md-3"><input id="passage-date-fin" class="form-control" type="datetime-local"></div>
+      <div class="col-md-3"><button class="btn btn-outline-secondary w-100" id="btn-load-passages" type="button">Charger passages</button></div>
+    </div>
+    <div id="agent-passages-summary" class="small text-muted mb-2 d-none"></div>
+    <small class="text-muted d-block mb-2">Total: <span id="agent-passages-count">0</span> passage(s)</small>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle mb-0 alerts-result-table" id="agent-passages-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Plaque</th>
+            <th>Date</th>
+            <th>Lieu</th>
+            <th>Image</th>
+          </tr>
+        </thead>
+        <tbody id="agent-passages-table-body">
+          <tr>
+            <td colspan="5" class="text-center py-3"><span class="text-muted">Chargement...</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="agent-tab-signalement">
+    <form id="signalement-form" class="card card-body shadow-sm">
+      <input class="form-control mb-2" name="plaque" placeholder="Plaque (optionnel)">
+      <input class="form-control mb-2" name="lieu" placeholder="Lieu" required>
+      <select class="form-select mb-2" name="type_signalement">
+        <option value="vehicule_suspect">Véhicule suspect</option>
+        <option value="document_expire">Document expiré</option>
+        <option value="autre">Autre</option>
+      </select>
+      <textarea class="form-control mb-2" name="commentaire" placeholder="Commentaire" required></textarea>
+      <input class="form-control mb-2" name="photo" type="file" accept=".jpg,.jpeg,.png,.bmp">
+      <button class="btn btn-primary" type="submit">Envoyer signalement</button>
+    </form>
+    <small class="text-muted d-block mt-3 mb-2">Total: <span id="agent-signalements-count">0</span> signalement(s)</small>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle mb-0 alerts-result-table" id="agent-signalements-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Plaque</th>
+            <th>Type</th>
+            <th>Lieu</th>
+            <th>Date</th>
+            <th>Statut</th>
+            <th>Commentaire</th>
+            <th>Photo</th>
+          </tr>
+        </thead>
+        <tbody id="agent-signalements-table-body">
+          <tr>
+            <td colspan="8" class="text-center py-3"><span class="text-muted">Chargement...</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="agent-tab-notifs">
+    <div class="d-flex gap-2 mb-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-sm" id="btn-load-notifs" type="button">Rafraîchir</button>
+      <input id="notif-id" class="form-control form-control-sm" placeholder="ID notification">
+      <button class="btn btn-outline-primary btn-sm" id="btn-read-notif" type="button">Marquer lue</button>
+    </div>
+    <small class="text-muted d-block mb-2">Total: <span id="agent-notifs-count">0</span> notification(s)</small>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle mb-0 alerts-result-table" id="agent-notifs-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Titre</th>
+            <th>Message</th>
+            <th>Type</th>
+            <th>Statut</th>
+            <th>Date</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="agent-notifs-table-body">
+          <tr>
+            <td colspan="7" class="text-center py-3"><span class="text-muted">Chargement...</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="agent-tab-messages">
+    <div class="row g-3">
+      <div class="col-lg-4">
+        <div class="card card-body shadow-sm h-100">
+          <div class="input-group input-group-sm mb-2">
+            <input id="chat-new-recipient" class="form-control" placeholder="Username destinataire">
+            <button id="btn-open-chat" class="btn btn-outline-primary" type="button">Ouvrir</button>
+          </div>
+          <small class="text-muted d-block mb-2">Conversations</small>
+          <div id="chat-conversation-list" class="list-group agent-chat-list"></div>
+        </div>
+      </div>
+      <div class="col-lg-8">
+        <div class="card shadow-sm h-100">
+          <div class="card-body p-0 d-flex flex-column">
+            <div class="border-bottom px-3 py-2">
+              <div class="fw-semibold" id="chat-active-title">Sélectionnez une conversation</div>
+              <small class="text-muted" id="chat-active-subtitle">0 message</small>
+            </div>
+            <div id="chat-thread" class="agent-chat-thread p-3"></div>
+            <form id="chat-compose-form" class="border-top p-2">
+              <input type="hidden" id="chat-recipient" name="recipient_username">
+              <div class="input-group">
+                <input id="chat-message-input" class="form-control" name="message" placeholder="Écrire un message..." autocomplete="off">
+                <button class="btn btn-primary" type="submit">Envoyer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="agent-feedback" class="alert alert-info mt-3 d-none"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ae = (id) => document.getElementById(id);
+const agentLocation = { latitude: null, longitude: null, accuracy_m: null };
+const currentAgentUsername = {{ (user.username if user else "")|tojson }};
+let myPermissions = [];
+let messagesCache = [];
+let activeChatRecipient = "";
+let chatAutoRefreshId = null;
+
+function feedback(message, isError = false) {
+  const box = ae("agent-feedback");
+  box.textContent = message;
+  box.classList.remove("d-none", "alert-info", "alert-danger");
+  box.classList.add(isError ? "alert-danger" : "alert-info");
+}
+
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `Erreur ${response.status}`);
+  return payload;
+}
+
+function hasPermission(permission) {
+  return myPermissions.includes(permission);
+}
+
+function hideTab(tabId) {
+  const trigger = document.querySelector(`[data-bs-target="#${tabId}"]`);
+  if (trigger) {
+    const item = trigger.closest(".nav-item");
+    if (item) item.remove();
+    trigger.classList.remove("active");
+  }
+  const pane = ae(tabId);
+  if (pane) {
+    pane.classList.remove("show", "active");
+    pane.remove();
+  }
+}
+
+function finalizeAgentTabs() {
+  const tabList = document.querySelector(".nav-tabs");
+  if (!tabList) return;
+  if (!tabList.querySelector(".nav-item")) {
+    tabList.classList.add("d-none");
+    tabList.nextElementSibling?.classList.add("border-0");
+  }
+  ensureVisibleTabIsActive();
+}
+
+function ensureVisibleTabIsActive() {
+  const activeVisible = document.querySelector(".nav-tabs .nav-item:not(.d-none) .nav-link.active");
+  if (activeVisible) return;
+  const firstVisible = document.querySelector(".nav-tabs .nav-item:not(.d-none) .nav-link");
+  if (!firstVisible) return;
+  for (const link of document.querySelectorAll(".nav-tabs .nav-link")) link.classList.remove("active");
+  for (const pane of document.querySelectorAll(".tab-content .tab-pane")) pane.classList.remove("show", "active");
+  firstVisible.classList.add("active");
+  const target = firstVisible.getAttribute("data-bs-target");
+  const pane = target ? document.querySelector(target) : null;
+  if (pane) {
+    pane.classList.remove("d-none");
+    pane.classList.add("show", "active");
+  }
+}
+
+function applyPermissionVisibility() {
+  if (!hasPermission("agent:alerts:view")) hideTab("agent-tab-alertes");
+  if (!hasPermission("agent:passages:view")) hideTab("agent-tab-passages");
+  if (!hasPermission("agent:signalement:create")) hideTab("agent-tab-signalement");
+  if (!hasPermission("agent:notifications:view")) hideTab("agent-tab-notifs");
+  if (!hasPermission("agent:messages:use")) hideTab("agent-tab-messages");
+
+  if (!hasPermission("agent:location:share")) {
+    const shareBtn = ae("btn-share-location");
+    if (shareBtn) shareBtn.classList.add("d-none");
+    setLocationState("Partage de position non autorise");
+  }
+  if (!hasPermission("agent:passages:view")) {
+    const quickSearch = ae("btn-agent-search");
+    if (quickSearch) quickSearch.classList.add("d-none");
+  }
+
+  if (!hasPermission("agent:alerts:manage")) {
+    const takeBtn = ae("btn-alert-take");
+    const closeBtn = ae("btn-alert-close");
+    const rejectBtn = ae("btn-alert-reject");
+    if (takeBtn) takeBtn.classList.add("d-none");
+    if (closeBtn) closeBtn.classList.add("d-none");
+    if (rejectBtn) rejectBtn.classList.add("d-none");
+  }
+  if (!hasPermission("agent:alerts:view")) {
+    const escalateBtn = ae("btn-alert-escalate");
+    if (escalateBtn) escalateBtn.classList.add("d-none");
+  }
+  if (!hasPermission("agent:reinforcement:request")) {
+    const reinforceBtn = ae("btn-alert-reinforce");
+    if (reinforceBtn) reinforceBtn.classList.add("d-none");
+  }
+
+  const canSeeAnyAlertAction =
+    hasPermission("agent:alerts:manage") || hasPermission("agent:alerts:view") || hasPermission("agent:reinforcement:request");
+  if (!canSeeAnyAlertAction) {
+    const actionRow = ae("agent-alert-action-row");
+    if (actionRow) actionRow.classList.add("d-none");
+  }
+
+  ensureVisibleTabIsActive();
+  finalizeAgentTabs();
+}
+
+async function initPermissions() {
+  const data = await api("/admin/me");
+  myPermissions = data.permissions || [];
+  applyPermissionVisibility();
+}
+
+function currentZone() {
+  return ae("agent-zone").value.trim();
+}
+
+function currentRadiusKm() {
+  const radius = Number(ae("agent-alert-radius-km").value || 0);
+  return Number.isFinite(radius) && radius > 0 ? radius : null;
+}
+
+function formatDateTime(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function badgeType(type) {
+  const map = {
+    vole: "text-bg-danger",
+    interdit: "text-bg-warning",
+    sous_enquete: "text-bg-primary",
+    admin_non_conforme: "text-bg-dark",
+  };
+  return map[type] || "text-bg-secondary";
+}
+
+function typeLabel(type) {
+  const map = {
+    vole: "Vole",
+    interdit: "Interdit",
+    sous_enquete: "Sous enquete",
+    admin_non_conforme: "Pas en ordre administratif",
+  };
+  return map[type] || type || "-";
+}
+
+function badgeStatus(statut) {
+  const map = {
+    envoyee: "text-bg-danger",
+    intervention_en_cours: "text-bg-warning",
+    traitee: "text-bg-success",
+    fausse_alerte: "text-bg-secondary",
+    rejetee: "text-bg-dark",
+    escaladee: "text-bg-info",
+  };
+  return map[statut] || "text-bg-dark";
+}
+
+function statusLabel(statut) {
+  const map = {
+    envoyee: "Envoyee",
+    intervention_en_cours: "Intervention en cours",
+    traitee: "Traitee",
+    fausse_alerte: "Fausse alerte",
+    rejetee: "Rejetee",
+    escaladee: "Escaladee",
+  };
+  return map[statut] || statut || "-";
+}
+
+function renderAgentAlerts(items) {
+  const tbody = ae("agent-alerts-table-body");
+  ae("agent-alerts-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-3"><div class="empty-state">Aucune alerte pour ces filtres.</div></td></tr>`;
+    return;
+  }
+
+  for (const item of items) {
+    const imageUrl = item.image_associee ? `/${String(item.image_associee).replace(/^\/+/, "")}` : "";
+    const actionButtons = [
+      `<button class="btn btn-sm btn-outline-primary" data-alert-id="${item.id}" data-alert-action="select">Choisir</button>`,
+    ];
+    if (hasPermission("agent:alerts:manage")) {
+      actionButtons.push(`<button class="btn btn-sm btn-primary" data-alert-id="${item.id}" data-alert-action="take">Prendre</button>`);
+      actionButtons.push(`<button class="btn btn-sm btn-success" data-alert-id="${item.id}" data-alert-action="close">Clore</button>`);
+    }
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><span class="badge rounded-pill alerts-id-badge">#${item.id}</span></td>
+      <td>
+        <div class="alerts-plate">${item.plaque || "-"}</div>
+        <small class="text-muted">Vehicule signale</small>
+      </td>
+      <td><span class="badge ${badgeType(item.type_alerte)}">${typeLabel(item.type_alerte)}</span></td>
+      <td><span class="badge ${badgeStatus(item.statut)}">${statusLabel(item.statut)}</span></td>
+      <td>
+        <div class="alerts-meta-main">${formatDateTime(item.date)}</div>
+      </td>
+      <td><span class="alerts-location">${item.lieu || "-"}</span></td>
+      <td>${imageUrl ? `<img src="${imageUrl}" alt="Alerte ${item.id}" class="result-preview-img-sm alerts-thumb">` : '<span class="text-muted small">-</span>'}</td>
+      <td class="alerts-actions">${actionButtons.join("")}</td>
+    `;
+    tbody.appendChild(row);
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function mediaUrl(path) {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  return `/${String(path).replace(/^\/+/, "")}`;
+}
+
+function imageThumbHtml(path, altText) {
+  const src = mediaUrl(path);
+  if (!src) return '<span class="text-muted small">-</span>';
+  return `<img src="${src}" alt="${escapeHtml(altText)}" class="result-preview-img-sm alerts-thumb" loading="lazy">`;
+}
+
+function signalementTypeLabel(type) {
+  const map = {
+    vehicule_suspect: "Vehicule suspect",
+    document_expire: "Document expire",
+    autre: "Autre",
+  };
+  return map[type] || type || "-";
+}
+
+function signalementStatusLabel(statut) {
+  const map = {
+    nouveau: "Nouveau",
+    en_cours: "En cours",
+    traite: "Traite",
+    rejete: "Rejete",
+  };
+  return map[statut] || statut || "-";
+}
+
+function signalementStatusBadge(statut) {
+  const map = {
+    nouveau: "text-bg-danger",
+    en_cours: "text-bg-warning",
+    traite: "text-bg-success",
+    rejete: "text-bg-secondary",
+  };
+  return map[statut] || "text-bg-dark";
+}
+
+function notificationTypeLabel(type) {
+  const map = {
+    systeme: "Systeme",
+    intervention: "Intervention",
+    alerte: "Alerte",
+    message: "Message",
+  };
+  return map[type] || type || "-";
+}
+
+function setPassagesSummary(text) {
+  const box = ae("agent-passages-summary");
+  if (!box) return;
+  if (!text) {
+    box.textContent = "";
+    box.classList.add("d-none");
+    return;
+  }
+  box.textContent = text;
+  box.classList.remove("d-none");
+}
+
+function renderAgentPassages(items) {
+  const tbody = ae("agent-passages-table-body");
+  ae("agent-passages-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-3"><div class="empty-state">Aucun passage trouve.</div></td></tr>`;
+    return;
+  }
+  for (const item of items) {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><span class="badge rounded-pill alerts-id-badge">#${item.id}</span></td>
+      <td><div class="alerts-plate">${escapeHtml(item.plaque || "-")}</div></td>
+      <td><div class="alerts-meta-main">${escapeHtml(formatDateTime(item.date_heure))}</div></td>
+      <td><span class="alerts-location">${escapeHtml(item.lieu || "-")}</span></td>
+      <td>${imageThumbHtml(item.image_associee, `Passage ${item.id}`)}</td>
+    `;
+    tbody.appendChild(row);
+  }
+}
+
+function renderSignalements(items) {
+  const tbody = ae("agent-signalements-table-body");
+  ae("agent-signalements-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-3"><div class="empty-state">Aucun signalement terrain.</div></td></tr>`;
+    return;
+  }
+  for (const item of items) {
+    const comment = (item.commentaire || "").trim();
+    const shortComment = comment.length > 80 ? `${comment.slice(0, 80)}...` : comment;
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><span class="badge rounded-pill alerts-id-badge">#${item.id}</span></td>
+      <td><div class="alerts-plate">${escapeHtml(item.plaque || "-")}</div></td>
+      <td><span class="badge text-bg-info">${escapeHtml(signalementTypeLabel(item.type_signalement))}</span></td>
+      <td><span class="alerts-location">${escapeHtml(item.lieu || "-")}</span></td>
+      <td><div class="alerts-meta-main">${escapeHtml(formatDateTime(item.date_heure))}</div></td>
+      <td><span class="badge ${signalementStatusBadge(item.statut)}">${escapeHtml(signalementStatusLabel(item.statut))}</span></td>
+      <td><small class="text-muted">${escapeHtml(shortComment || "-")}</small></td>
+      <td>${imageThumbHtml(item.photo_path, `Signalement ${item.id}`)}</td>
+    `;
+    tbody.appendChild(row);
+  }
+}
+
+function renderNotifications(items) {
+  const tbody = ae("agent-notifs-table-body");
+  ae("agent-notifs-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-3"><div class="empty-state">Aucune notification.</div></td></tr>`;
+    return;
+  }
+  for (const item of items) {
+    const isRead = Number(item.is_read) === 1;
+    const message = (item.message || "").trim();
+    const shortMessage = message.length > 90 ? `${message.slice(0, 90)}...` : message;
+    const actionCell = !isRead && hasPermission("agent:notifications:view")
+      ? `<button class="btn btn-sm btn-outline-primary" data-notif-id="${item.id}" data-notif-action="read">Marquer lue</button>`
+      : '<span class="text-muted small">-</span>';
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><span class="badge rounded-pill alerts-id-badge">#${item.id}</span></td>
+      <td><strong>${escapeHtml(item.title || "-")}</strong></td>
+      <td><small class="text-muted">${escapeHtml(shortMessage || "-")}</small></td>
+      <td><span class="badge text-bg-secondary">${escapeHtml(notificationTypeLabel(item.type_notification))}</span></td>
+      <td><span class="badge ${isRead ? "text-bg-success" : "text-bg-warning"}">${isRead ? "Lue" : "Non lue"}</span></td>
+      <td><div class="alerts-meta-main">${escapeHtml(formatDateTime(item.created_at))}</div></td>
+      <td class="alerts-actions">${actionCell}</td>
+    `;
+    tbody.appendChild(row);
+  }
+}
+
+function setLocationState(text) {
+  ae("agent-location-state").textContent = text;
+}
+
+function readBrowserLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Géolocalisation non supportée"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        resolve({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy_m: position.coords.accuracy,
+        }),
+      (error) => reject(new Error(error.message || "Position indisponible")),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+async function shareLocation(showFeedback = true) {
+  if (!hasPermission("agent:location:share")) {
+    if (showFeedback) feedback("Partage de position non autorise", true);
+    return;
+  }
+  try {
+    const loc = await readBrowserLocation();
+    agentLocation.latitude = loc.latitude;
+    agentLocation.longitude = loc.longitude;
+    agentLocation.accuracy_m = loc.accuracy_m;
+    await api("/agent/location", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...loc, source: "browser" }),
+    });
+    setLocationState(`Position partagée: ${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)} (±${Math.round(loc.accuracy_m || 0)}m)`);
+    if (showFeedback) feedback("Position transmise");
+  } catch (err) {
+    setLocationState("Position indisponible");
+    if (showFeedback) feedback(err.message, true);
+  }
+}
+
+async function loadAgentDashboard() {
+  const data = await api("/agent/dashboard");
+  ae("kpi-agent-alertes").textContent = data.alertes_actives ?? 0;
+  ae("kpi-agent-recherches").textContent = (data.vehicules_recherches || []).length;
+  ae("kpi-agent-passages").textContent = (data.passages_recents || []).length;
+  ae("kpi-agent-notifs").textContent = (data.notifications || []).length;
+  if (data.zone) ae("agent-zone").value = data.zone;
+}
+
+async function loadAgentAlerts() {
+  if (!hasPermission("agent:alerts:view")) {
+    ae("agent-alerts-count").textContent = "0";
+    ae("agent-alerts-table-body").innerHTML =
+      `<tr><td colspan="8" class="text-center py-3"><span class="text-muted">Acces non autorise.</span></td></tr>`;
+    return;
+  }
+  const status = ae("agent-alert-status").value;
+  const query = new URLSearchParams();
+  if (status) query.set("statut", status);
+  if (currentZone()) query.set("zone", currentZone());
+  if (currentRadiusKm()) query.set("radius_km", String(currentRadiusKm()));
+  if (agentLocation.latitude !== null && agentLocation.longitude !== null) {
+    query.set("center_lat", String(agentLocation.latitude));
+    query.set("center_lng", String(agentLocation.longitude));
+  }
+  const data = await api(`/agent/alerts?${query.toString()}`);
+  renderAgentAlerts(data.items || []);
+}
+
+async function loadAgentPassages() {
+  if (!hasPermission("agent:passages:view")) {
+    ae("agent-passages-count").textContent = "0";
+    ae("agent-passages-table-body").innerHTML =
+      `<tr><td colspan="5" class="text-center py-3"><span class="text-muted">Acces non autorise.</span></td></tr>`;
+    setPassagesSummary("");
+    return;
+  }
+  const query = new URLSearchParams();
+  if (currentZone()) query.set("zone", currentZone());
+  if (ae("search-plaque").value.trim()) query.set("plaque", ae("search-plaque").value.trim());
+  if (ae("passage-date-debut").value) query.set("date_debut", ae("passage-date-debut").value);
+  if (ae("passage-date-fin").value) query.set("date_fin", ae("passage-date-fin").value);
+  const data = await api(`/agent/passages?${query.toString()}`);
+  setPassagesSummary("");
+  renderAgentPassages(data.items || []);
+}
+
+async function loadSignalements() {
+  if (!hasPermission("agent:signalement:create")) {
+    ae("agent-signalements-count").textContent = "0";
+    ae("agent-signalements-table-body").innerHTML =
+      `<tr><td colspan="8" class="text-center py-3"><span class="text-muted">Acces non autorise.</span></td></tr>`;
+    return;
+  }
+  const data = await api("/agent/signalements?scope=me");
+  renderSignalements(data.items || []);
+}
+
+async function loadNotifications() {
+  if (!hasPermission("agent:notifications:view")) {
+    ae("agent-notifs-count").textContent = "0";
+    ae("agent-notifs-table-body").innerHTML =
+      `<tr><td colspan="7" class="text-center py-3"><span class="text-muted">Acces non autorise.</span></td></tr>`;
+    return;
+  }
+  const data = await api("/agent/notifications?unread_only=0");
+  renderNotifications(data.items || []);
+}
+
+function chatPeer(message) {
+  return message.sender_username === currentAgentUsername ? message.recipient_username : message.sender_username;
+}
+
+function formatChatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function buildConversations(messages) {
+  const map = new Map();
+  for (const msg of messages) {
+    const peer = (chatPeer(msg) || "").trim();
+    if (!peer) continue;
+    if (!map.has(peer)) {
+      map.set(peer, { peer, items: [], unread: 0, lastAt: "", lastMessage: "" });
+    }
+    const conv = map.get(peer);
+    conv.items.push(msg);
+    conv.lastAt = msg.created_at || conv.lastAt;
+    conv.lastMessage = msg.message || conv.lastMessage;
+    if (msg.sender_username !== currentAgentUsername && !msg.read_at) {
+      conv.unread += 1;
+    }
+  }
+  const list = Array.from(map.values());
+  list.sort((a, b) => String(b.lastAt || "").localeCompare(String(a.lastAt || "")));
+  return list;
+}
+
+function renderConversations() {
+  const list = buildConversations(messagesCache);
+  if (activeChatRecipient && !list.some((conv) => conv.peer === activeChatRecipient)) {
+    list.unshift({ peer: activeChatRecipient, items: [], unread: 0, lastAt: "", lastMessage: "Nouvelle conversation" });
+  }
+  const container = ae("chat-conversation-list");
+  container.innerHTML = "";
+  if (!list.length) {
+    container.innerHTML = '<div class="text-muted small">Aucune conversation pour le moment.</div>';
+    return;
+  }
+  for (const conv of list) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `list-group-item list-group-item-action agent-chat-item${conv.peer === activeChatRecipient ? " active" : ""}`;
+    btn.setAttribute("data-recipient", conv.peer);
+    btn.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center">
+        <strong>${conv.peer}</strong>
+        <small>${formatChatDate(conv.lastAt)}</small>
+      </div>
+      <div class="d-flex justify-content-between align-items-center">
+        <small class="text-truncate pe-2">${conv.lastMessage || ""}</small>
+        ${conv.unread ? `<span class="badge rounded-pill text-bg-primary">${conv.unread}</span>` : ""}
+      </div>
+    `;
+    container.appendChild(btn);
+  }
+}
+
+function renderActiveConversation() {
+  const title = ae("chat-active-title");
+  const subtitle = ae("chat-active-subtitle");
+  const recipientInput = ae("chat-recipient");
+  const messageInput = ae("chat-message-input");
+  const thread = ae("chat-thread");
+
+  recipientInput.value = activeChatRecipient;
+  messageInput.disabled = !activeChatRecipient;
+  if (!activeChatRecipient) {
+    title.textContent = "Sélectionnez une conversation";
+    subtitle.textContent = "0 message";
+    thread.innerHTML = '<div class="text-muted small">Choisissez un contact ou ouvrez une nouvelle conversation.</div>';
+    return;
+  }
+
+  const items = messagesCache
+    .filter((msg) => chatPeer(msg) === activeChatRecipient)
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+  title.textContent = activeChatRecipient;
+  subtitle.textContent = `${items.length} message${items.length > 1 ? "s" : ""}`;
+
+  if (!items.length) {
+    thread.innerHTML = '<div class="text-muted small">Aucun message. Écrivez le premier message.</div>';
+    return;
+  }
+
+  thread.innerHTML = items
+    .map((msg) => {
+      const mine = msg.sender_username === currentAgentUsername;
+      const bubbleClass = mine ? "agent-chat-bubble outgoing" : "agent-chat-bubble incoming";
+      const alignClass = mine ? "justify-content-end" : "justify-content-start";
+      const status = mine ? (msg.read_at ? "Lu" : "Envoyé") : "";
+      return `
+        <div class="d-flex ${alignClass} mb-2">
+          <div class="${bubbleClass}">
+            <div>${msg.message || ""}</div>
+            <div class="agent-chat-meta">${formatChatDate(msg.created_at)} ${status}</div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function markConversationRead(recipient) {
+  if (!recipient) return;
+  const unreadIncoming = messagesCache.filter(
+    (msg) => chatPeer(msg) === recipient && msg.sender_username !== currentAgentUsername && !msg.read_at
+  );
+  if (!unreadIncoming.length) return;
+  for (const msg of unreadIncoming) {
+    try {
+      await api("/agent/messages/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_id: msg.id }),
+      });
+      msg.read_at = new Date().toISOString();
+    } catch (_) {
+      // Keep UI resilient even if a single mark-read fails.
+    }
+  }
+}
+
+async function openConversation(recipient, { markRead = true } = {}) {
+  activeChatRecipient = (recipient || "").trim();
+  renderConversations();
+  renderActiveConversation();
+  if (markRead && activeChatRecipient) {
+    await markConversationRead(activeChatRecipient);
+    renderConversations();
+    renderActiveConversation();
+    await loadAgentDashboard();
+  }
+}
+
+async function loadMessages({ preserveSelection = true } = {}) {
+  if (!hasPermission("agent:messages:use")) {
+    messagesCache = [];
+    activeChatRecipient = "";
+    renderConversations();
+    renderActiveConversation();
+    return;
+  }
+  const data = await api("/agent/messages");
+  messagesCache = data.items || [];
+  const conversations = buildConversations(messagesCache);
+  if (!preserveSelection || !activeChatRecipient || !conversations.some((c) => c.peer === activeChatRecipient)) {
+    activeChatRecipient = conversations[0]?.peer || activeChatRecipient;
+  }
+  renderConversations();
+  renderActiveConversation();
+}
+
+function selectedAlerteId() {
+  return Number(ae("intervention-alert-id").value || 0);
+}
+
+async function alertAction(action) {
+  const manageActions = new Set(["take", "close", "reject"]);
+  if (manageActions.has(action) && !hasPermission("agent:alerts:manage")) {
+    return feedback("Action non autorisee pour votre profil", true);
+  }
+  if (action === "escalate" && !hasPermission("agent:alerts:view")) {
+    return feedback("Action non autorisee pour votre profil", true);
+  }
+  const id = selectedAlerteId();
+  if (!id) return feedback("ID alerte requis", true);
+  const body = JSON.stringify({ commentaire: ae("intervention-comment").value });
+  await api(`/agent/alerts/${id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  feedback(`Action '${action}' effectuée sur alerte #${id}`);
+  await loadAgentAlerts();
+  await loadAgentDashboard();
+}
+
+async function requestReinforcement() {
+  if (!hasPermission("agent:reinforcement:request")) {
+    return feedback("Action non autorisee pour votre profil", true);
+  }
+  const alerteId = selectedAlerteId() || null;
+  const commentaire = ae("intervention-comment").value.trim();
+  if (!commentaire) {
+    return feedback("Commentaire requis pour demander renfort", true);
+  }
+  const payload = {
+    alerte_id: alerteId,
+    message: commentaire,
+    latitude: agentLocation.latitude,
+    longitude: agentLocation.longitude,
+  };
+  const result = await api("/agent/reinforcements", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  feedback(`Renfort demandé (#${result.item?.id || "ok"})`);
+}
+
+function buildAgentLoadTasks() {
+  const tasks = [loadAgentDashboard()];
+  if (hasPermission("agent:alerts:view")) tasks.push(loadAgentAlerts());
+  if (hasPermission("agent:passages:view")) tasks.push(loadAgentPassages());
+  if (hasPermission("agent:notifications:view")) tasks.push(loadNotifications());
+  if (hasPermission("agent:messages:use")) tasks.push(loadMessages());
+  if (hasPermission("agent:signalement:create")) tasks.push(loadSignalements());
+  return tasks;
+}
+
+ae("btn-refresh-agent").addEventListener("click", async () => {
+  try {
+    await Promise.all(buildAgentLoadTasks());
+    feedback("Tableau de bord agent actualisé");
+  } catch (err) {
+    feedback(err.message, true);
+  }
+});
+
+ae("btn-load-alerts").addEventListener("click", async () => {
+  try { await loadAgentAlerts(); } catch (err) { feedback(err.message, true); }
+});
+
+ae("agent-alerts-table-body").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-alert-id][data-alert-action]");
+  if (!button) return;
+  const alerteId = Number(button.getAttribute("data-alert-id") || 0);
+  const action = button.getAttribute("data-alert-action");
+  if (!alerteId) return;
+  ae("intervention-alert-id").value = String(alerteId);
+  if (action === "select") {
+    feedback(`Alerte #${alerteId} sélectionnée`);
+    return;
+  }
+  if (!hasPermission("agent:alerts:manage")) {
+    feedback("Action non autorisee pour votre profil", true);
+    return;
+  }
+  const actionLabel = action === "take" ? "prendre en charge" : "clore";
+  if (!confirm(`Confirmer ${actionLabel} pour l'alerte #${alerteId} ?`)) return;
+  try {
+    button.disabled = true;
+    await alertAction(action);
+  } catch (err) {
+    feedback(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+ae("btn-load-passages").addEventListener("click", async () => {
+  try { await loadAgentPassages(); } catch (err) { feedback(err.message, true); }
+});
+
+ae("btn-alert-take").addEventListener("click", async () => {
+  try { await alertAction("take"); } catch (err) { feedback(err.message, true); }
+});
+ae("btn-alert-close").addEventListener("click", async () => {
+  try { await alertAction("close"); } catch (err) { feedback(err.message, true); }
+});
+ae("btn-alert-escalate").addEventListener("click", async () => {
+  try { await alertAction("escalate"); } catch (err) { feedback(err.message, true); }
+});
+ae("btn-alert-reject").addEventListener("click", async () => {
+  try { await alertAction("reject"); } catch (err) { feedback(err.message, true); }
+});
+ae("btn-alert-reinforce").addEventListener("click", async () => {
+  try { await requestReinforcement(); } catch (err) { feedback(err.message, true); }
+});
+ae("btn-share-location").addEventListener("click", async () => {
+  await shareLocation(true);
+});
+
+ae("signalement-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!hasPermission("agent:signalement:create")) {
+    feedback("Action non autorisee pour votre profil", true);
+    return;
+  }
+  try {
+    const payload = new FormData(event.target);
+    if (agentLocation.latitude !== null && agentLocation.longitude !== null) {
+      payload.set("latitude", String(agentLocation.latitude));
+      payload.set("longitude", String(agentLocation.longitude));
+    }
+    const result = await api("/agent/signalements", { method: "POST", body: payload });
+    event.target.reset();
+    if (result.alerte?.id) {
+      feedback(`Signalement envoyé (alerte #${result.alerte.id} créée)`);
+    } else {
+      feedback("Signalement envoyé");
+    }
+    await Promise.all([loadSignalements(), loadAgentAlerts(), loadAgentDashboard()]);
+  } catch (err) {
+    feedback(err.message, true);
+  }
+});
+
+ae("btn-load-notifs").addEventListener("click", async () => {
+  try { await loadNotifications(); } catch (err) { feedback(err.message, true); }
+});
+
+ae("agent-notifs-table-body").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-notif-id][data-notif-action='read']");
+  if (!button) return;
+  if (!hasPermission("agent:notifications:view")) {
+    feedback("Action non autorisee pour votre profil", true);
+    return;
+  }
+  const id = Number(button.getAttribute("data-notif-id") || 0);
+  if (!id) return;
+  try {
+    button.disabled = true;
+    await api("/agent/notifications/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notification_id: id }),
+    });
+    feedback("Notification marquee comme lue");
+    await loadNotifications();
+    await loadAgentDashboard();
+  } catch (err) {
+    feedback(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+ae("btn-read-notif").addEventListener("click", async () => {
+  try {
+    if (!hasPermission("agent:notifications:view")) {
+      return feedback("Action non autorisee pour votre profil", true);
+    }
+    const id = Number(ae("notif-id").value || 0);
+    if (!id) return feedback("ID notification requis", true);
+    await api("/agent/notifications/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notification_id: id }),
+    });
+    feedback("Notification marquée comme lue");
+    await loadNotifications();
+    await loadAgentDashboard();
+  } catch (err) {
+    feedback(err.message, true);
+  }
+});
+
+ae("btn-open-chat").addEventListener("click", async () => {
+  if (!hasPermission("agent:messages:use")) return feedback("Action non autorisee pour votre profil", true);
+  const recipient = ae("chat-new-recipient").value.trim();
+  if (!recipient) return feedback("Saisissez un destinataire", true);
+  if (recipient === currentAgentUsername) return feedback("Vous ne pouvez pas discuter avec vous-même", true);
+  await openConversation(recipient, { markRead: false });
+  ae("chat-message-input").focus();
+});
+
+ae("chat-conversation-list").addEventListener("click", async (event) => {
+  if (!hasPermission("agent:messages:use")) return;
+  const button = event.target.closest("button[data-recipient]");
+  if (!button) return;
+  const recipient = button.getAttribute("data-recipient");
+  await openConversation(recipient);
+});
+
+ae("chat-compose-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!hasPermission("agent:messages:use")) return feedback("Action non autorisee pour votre profil", true);
+  try {
+    const recipient = (ae("chat-recipient").value || "").trim();
+    const message = (ae("chat-message-input").value || "").trim();
+    if (!recipient) return feedback("Sélectionnez une conversation", true);
+    if (!message) return feedback("Message vide", true);
+    await api("/agent/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipient_username: recipient, message }),
+    });
+    ae("chat-message-input").value = "";
+    await loadMessages({ preserveSelection: true });
+  } catch (err) {
+    feedback(err.message, true);
+  }
+});
+
+ae("btn-agent-search").addEventListener("click", runAgentPlaqueSearch);
+
+async function runAgentPlaqueSearch() {
+  try {
+    if (!hasPermission("agent:passages:view")) {
+      return feedback("Action non autorisee pour votre profil", true);
+    }
+    const plaque = ae("search-plaque").value.trim();
+    if (!plaque) return feedback("Saisissez une plaque", true);
+    const response = await fetch(`/agent/search?plaque=${encodeURIComponent(plaque)}&zone=${encodeURIComponent(currentZone())}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok && !data.passages) {
+      throw new Error(data.error || `Erreur ${response.status}`);
+    }
+    if (data.found && data.vehicle) {
+      const owner = `${data.vehicle.proprietaire_prenom || ""} ${data.vehicle.proprietaire_nom || ""}`.trim();
+      setPassagesSummary(
+        `Vehicule trouve: ${data.vehicle.plaque || plaque}` +
+          (data.vehicle.marque ? ` - ${data.vehicle.marque}` : "") +
+          (owner ? ` | Proprietaire: ${owner}` : "") +
+          (data.status?.statut ? ` | Statut: ${data.status.statut}` : "")
+      );
+    } else {
+      setPassagesSummary(`Aucun vehicule enregistre pour la plaque ${plaque}. Passages disponibles ci-dessous.`);
+    }
+    renderAgentPassages(data.passages || []);
+    feedback(data.found ? "Recherche terminee: vehicule identifie" : "Recherche terminee: passages affiches");
+  } catch (err) {
+    feedback(err.message, true);
+  }
+}
+
+if (window.GTSearch) {
+  GTSearch.bindVehicleAutocomplete(ae("search-plaque"), { onSelect: () => runAgentPlaqueSearch() });
+  GTSearch.bindLiveSearch(ae("search-plaque"), () => loadAgentPassages(), { delay: 400, minLength: 0 });
+}
+
+(async () => {
+  try {
+    await initPermissions();
+    if (hasPermission("agent:location:share")) {
+      await shareLocation(false);
+    }
+    await Promise.all(buildAgentLoadTasks());
+    if (hasPermission("agent:messages:use") && !chatAutoRefreshId) {
+      chatAutoRefreshId = setInterval(() => {
+        loadMessages({ preserveSelection: true }).catch(() => {});
+      }, 12000);
+    }
+    if (hasPermission("agent:location:share")) {
+      setInterval(() => {
+        shareLocation(false);
+      }, 120000);
+    }
+  } catch (err) {
+    feedback(err.message, true);
+  }
+})();
+</script>
+{% endblock %}

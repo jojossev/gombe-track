@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Accueil - GombeTrack{% endblock %}
+
+{% block content %}
+<section class="page-hero mb-4">
+  <div class="row g-4 align-items-center">
+    <div class="col-lg-7">
+      <span class="hero-badge">Plateforme de supervision intelligente</span>
+      <h1 class="display-6 fw-bold mt-2 mb-3">GombeTrack, contrôle véhicule en temps réel</h1>
+      <p class="text-muted mb-4">
+        Suivez les passages ANPR, géolocalisez les événements critiques et orchestrez les interventions terrain
+        depuis une interface unique moderne.
+      </p>
+      <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-primary" href="{{ url_for('upload') }}">Analyser une image</a>
+        <a class="btn btn-outline-primary" href="{{ url_for('map_page') }}">Carte opérationnelle</a>
+        <a class="btn btn-outline-danger" href="{{ url_for('alerts_page') }}">Alertes actives</a>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="hero-metrics">
+        <div class="metric-item">
+          <small>Couverture zones</small>
+          <strong>24/7</strong>
+        </div>
+        <div class="metric-item">
+          <small>Détection</small>
+          <strong>&lt; 2 min</strong>
+        </div>
+        <div class="metric-item">
+          <small>Alertes</small>
+          <strong>Temps réel</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="row g-3">
+  <div class="col-md-4">
+    <div class="card card-body h-100">
+      <h3 class="h6 mb-2">1. Capturer</h3>
+      <p class="small text-muted mb-0">Importez une image, capturez la position GPS et identifiez automatiquement la plaque.</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-body h-100">
+      <h3 class="h6 mb-2">2. Surveiller</h3>
+      <p class="small text-muted mb-0">Visualisez en direct caméras, zones géographiques et trajectoires sur une carte immersive.</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-body h-100">
+      <h3 class="h6 mb-2">3. Intervenir</h3>
+      <p class="small text-muted mb-0">Affectez des agents, suivez les actions et clôturez les alertes depuis le tableau de bord.</p>
+    </div>
+  </div>
+</section>
+
+<section class="row g-3 mt-1">
+  <div class="col-lg-8">
+    <div class="card card-body h-100">
+      <h3 class="h6 mb-2">Expérience utilisateur unifiée</h3>
+      <p class="text-muted mb-0">
+        L'interface est pensée pour une prise en main rapide: navigation claire, feedback visuel immédiat,
+        composants homogènes et lecture optimisée sur mobile comme sur desktop.
+      </p>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card card-body h-100">
+      <h3 class="h6 mb-2">Parcours rapide</h3>
+      <div class="d-grid gap-2">
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('admin_page') }}">Administration</a>
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('agent_page') }}">Espace agent</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

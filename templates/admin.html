@@ -1,0 +1,2162 @@
+{% extends "base.html" %}
+{% block title %}Administration - GombeTrack{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h2 class="h4 mb-0">Tableau de bord administratif</h2>
+    <small class="text-muted">Pilotage centralisé des opérations GombeTrack</small>
+  </div>
+  <div>
+    <a id="export-vehicules" class="btn btn-outline-primary btn-sm" href="/admin/export/vehicules.csv">Export véhicules CSV</a>
+    <a id="export-alertes" class="btn btn-outline-danger btn-sm" href="/admin/export/alertes.csv">Export alertes CSV</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4" id="kpi-cards">
+  <div class="col-md-4 col-xl">
+    <div class="card card-body shadow-sm">
+      <div class="text-muted small">Passages 24h</div>
+      <div class="h3 mb-0" id="kpi-passages">0</div>
+    </div>
+  </div>
+  <div class="col-md-4 col-xl">
+    <div class="card card-body shadow-sm">
+      <div class="text-muted small">Alertes non traitées</div>
+      <div class="h3 mb-0 text-danger" id="kpi-alertes">0</div>
+    </div>
+  </div>
+  <div class="col-md-4 col-xl">
+    <div class="card card-body shadow-sm">
+      <div class="text-muted small">Véhicules signalés actifs</div>
+      <div class="h3 mb-0" id="kpi-signales">0</div>
+    </div>
+  </div>
+  <div class="col-md-4 col-xl">
+    <div class="card card-body shadow-sm">
+      <div class="text-muted small">Documents expirés</div>
+      <div class="h3 mb-0" id="kpi-docs">0</div>
+    </div>
+  </div>
+  <div class="col-md-4 col-xl">
+    <div class="card card-body shadow-sm">
+      <div class="text-muted small">Taux reconnaissance (7j)</div>
+      <div class="h3 mb-0 text-success" id="kpi-ocr">0%</div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <h3 class="h6 series-title">Évolution des passages (7 derniers jours)</h3>
+    <div id="series-container" class="series-container"></div>
+  </div>
+</div>
+
+<ul class="nav nav-tabs" id="adminTabs" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-vehicules">Véhicules</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-documents">Documents véhicules</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-proprietaires">Propriétaires</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-cameras">Caméras</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-zones">Zones géographiques</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-utilisateurs">Liste des utilisateurs</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-branding">Logo logiciel</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-logs">Journal actions</button></li>
+</ul>
+
+<div class="tab-content border border-top-0 p-3 tab-panel-surface">
+  <div class="tab-pane fade show active" id="tab-vehicules">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="vehicle-form" class="card card-body shadow-sm">
+          <h4 class="h6">Ajouter un véhicule</h4>
+          <input class="form-control mb-2" name="plaque" placeholder="Plaque" required>
+          <input class="form-control mb-2" name="marque" placeholder="Marque">
+          <input class="form-control mb-2" name="modele" placeholder="Modèle">
+          <input class="form-control mb-2" name="couleur" placeholder="Couleur">
+          <input class="form-control mb-2" name="type" placeholder="Type">
+          <input class="form-control mb-2" name="annee_fabrication" placeholder="Année" type="number">
+          <input class="form-control mb-2" name="numero_chassis" placeholder="Numéro de châssis">
+          <input class="form-control mb-2" name="photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+          <select class="form-select mb-2" name="proprietaire_id" id="vehicle-owner-select" required>
+            <option value="">Propriétaire (obligatoire)</option>
+          </select>
+          <small id="vehicle-readonly-note" class="text-muted mb-2 d-none">Lecture seule: modification réservée aux administrateurs autorisés.</small>
+          <button class="btn btn-primary" type="submit">Créer</button>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <div class="d-flex gap-2 mb-2">
+            <input id="vehicle-search" class="form-control" placeholder="Recherche plaque / marque / propriétaire">
+            <button id="vehicle-search-btn" class="btn btn-outline-secondary" type="button">Rechercher</button>
+            <button id="vehicle-refresh-btn" class="btn btn-outline-secondary" type="button">Rafraîchir</button>
+          </div>
+          <small class="text-muted mb-2 d-block">Total: <span id="vehicles-count">0</span> véhicule(s)</small>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Plaque</th>
+                  <th>Photo</th>
+                  <th>Marque/Modèle</th>
+                  <th>Couleur</th>
+                  <th>Type</th>
+                  <th>Propriétaire</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="vehicles-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-documents">
+    <div class="card card-body shadow-sm mb-3">
+      <h4 class="h6 mb-2">Tableau récapitulatif RDC</h4>
+      <p class="text-muted small mb-3">Délais de validation et actions par organisme. La date de dernière vérification est enregistrée automatiquement à chaque validation.</p>
+      <div class="table-responsive mb-3">
+        <table class="table table-sm table-striped align-middle mb-0 document-catalog-table">
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Organisme</th>
+              <th>Délai de validité</th>
+              <th>Action GombeTrack</th>
+              <th>Alerte si…</th>
+            </tr>
+          </thead>
+          <tbody id="document-catalog-table-body">
+            <tr><td colspan="5" class="text-center py-3 text-muted">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card card-body shadow-sm">
+      <h4 class="h6 mb-3">Consultation du statut administratif</h4>
+      <p class="text-muted small mb-3">Lecture seule. Chaque organisme valide son propre document depuis son espace dédié.</p>
+      <div class="row g-2 mb-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label" for="documents-vehicle-filter">Recherche intelligente</label>
+          <input id="documents-vehicle-filter" class="form-control" placeholder="Plaque, marque, modèle...">
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="documents-vehicle-select">Véhicule</label>
+          <select id="documents-vehicle-select" class="form-select">
+            <option value="">Sélectionner un véhicule</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button id="documents-load-btn" class="btn btn-outline-secondary w-100" type="button">Charger</button>
+        </div>
+      </div>
+      <small class="text-muted mb-2 d-block">Consultation uniquement — validation par les organismes (DGI, CONADEP, DGRK, ARCA, CT).</small>
+      <div id="vehicle-compliance-panel" class="vehicle-compliance-panel text-muted">Sélectionnez un véhicule pour afficher le statut administratif.</div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-proprietaires">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="owner-form" class="card card-body shadow-sm">
+          <h4 class="h6">Ajouter un propriétaire</h4>
+          <input class="form-control mb-2" name="nom" placeholder="Nom" required>
+          <input class="form-control mb-2" name="prenom" placeholder="Prénom" required>
+          <input class="form-control mb-2" name="telephone" placeholder="Téléphone">
+          <input class="form-control mb-2" name="email" placeholder="Email">
+          <input class="form-control mb-2" name="adresse" placeholder="Adresse">
+          <input class="form-control mb-2" name="photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+          <small id="owner-readonly-note" class="text-muted mb-2 d-none">Lecture seule: modification réservée aux administrateurs autorisés.</small>
+          <button class="btn btn-primary" type="submit">Créer</button>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <div class="d-flex gap-2 mb-2">
+            <input id="owner-search" class="form-control" placeholder="Recherche propriétaire (nom/téléphone)">
+            <button id="owner-search-btn" class="btn btn-outline-secondary" type="button">Rechercher</button>
+            <button id="owner-refresh-btn" class="btn btn-outline-secondary" type="button">Rafraîchir</button>
+          </div>
+          <small class="text-muted mb-2 d-block">Total: <span id="owners-count">0</span> propriétaire(s)</small>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nom complet</th>
+                  <th>Photo</th>
+                  <th>Téléphone</th>
+                  <th>Email</th>
+                  <th>Véhicules</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="owners-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-cameras">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="camera-form" class="card card-body shadow-sm">
+          <h4 class="h6">Ajouter une caméra</h4>
+          <input class="form-control mb-2" name="nom" placeholder="Nom" required>
+          <input class="form-control mb-2" name="latitude" placeholder="Latitude" required>
+          <input class="form-control mb-2" name="longitude" placeholder="Longitude" required>
+          <input class="form-control mb-2" name="rue" placeholder="Rue">
+          <input class="form-control mb-2" name="commune" placeholder="Commune">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="active" id="camera-active" checked>
+            <label class="form-check-label" for="camera-active">Active</label>
+          </div>
+          <small id="camera-readonly-note" class="text-muted mb-2 d-none">Lecture seule: modification réservée aux administrateurs autorisés.</small>
+          <button class="btn btn-primary" type="submit">Créer</button>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h4 class="h6 mb-0">Liste des caméras</h4>
+            <button id="refresh-cameras" class="btn btn-outline-secondary btn-sm" type="button">Rafraîchir</button>
+          </div>
+          <small class="text-muted mb-2 d-block">Total: <span id="cameras-count">0</span> caméra(s)</small>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nom</th>
+                  <th>Rue</th>
+                  <th>Commune</th>
+                  <th>Latitude</th>
+                  <th>Longitude</th>
+                  <th>Active</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="cameras-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-zones">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="zone-form" class="card card-body shadow-sm">
+          <h4 class="h6">Ajouter une zone géographique</h4>
+          <input class="form-control mb-2" name="nom" placeholder="Nom de la zone" required>
+          <input class="form-control mb-2" name="commune" placeholder="Commune">
+          <textarea class="form-control mb-2" name="description" placeholder="Description"></textarea>
+          <div class="row g-2 mb-2">
+            <div class="col-md-6">
+              <input class="form-control" name="latitude" placeholder="Latitude">
+            </div>
+            <div class="col-md-6">
+              <input class="form-control" name="longitude" placeholder="Longitude">
+            </div>
+          </div>
+          <textarea class="form-control mb-2" name="perimetre_geojson" placeholder="Périmètre GeoJSON (optionnel)"></textarea>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="active" id="zone-active" checked>
+            <label class="form-check-label" for="zone-active">Zone active</label>
+          </div>
+          <small id="zone-readonly-note" class="text-muted mb-2 d-none">Lecture seule: modification réservée aux administrateurs autorisés.</small>
+          <button class="btn btn-primary" type="submit">Créer la zone</button>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h4 class="h6 mb-0">Liste des zones géographiques</h4>
+            <button id="refresh-zones" class="btn btn-outline-secondary btn-sm" type="button">Rafraîchir</button>
+          </div>
+          <small class="text-muted mb-2 d-block">Total: <span id="zones-count">0</span> zone(s)</small>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nom</th>
+                  <th>Commune</th>
+                  <th>Latitude</th>
+                  <th>Longitude</th>
+                  <th>Active</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="zones-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-utilisateurs">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="user-form" class="card card-body shadow-sm">
+          <h4 class="h6">Créer un utilisateur</h4>
+          <input class="form-control mb-2" name="nom" placeholder="Nom" required>
+          <input class="form-control mb-2" name="prenom" placeholder="Prénom" required>
+          <input class="form-control mb-2" name="email" placeholder="Email">
+          <input class="form-control mb-2" name="telephone" placeholder="Téléphone">
+          <select class="form-select mb-2" id="create-user-zone" name="zone_affectation">
+            <option value="">Zone d'affectation (optionnel)</option>
+          </select>
+          <input class="form-control mb-2" name="username" placeholder="Nom utilisateur" required>
+          <select class="form-select mb-2" name="role" required>
+            <option value="super_admin">Super Administrateur</option>
+            <option value="admin_police">Admin Police</option>
+            <option value="admin_technique">Admin Technique</option>
+            <option value="admin_municipal">Admin Municipal</option>
+            <option value="agent_police">Agent de police</option>
+            <option value="agent_circulation">Agent de circulation</option>
+            <option value="agent_mobile">Agent mobile</option>
+            <option value="organisme_dgi">ORGANISME DGI (CARTE GRISE)</option>
+            <option value="organisme_conadep">ORGANISME CONADEP (PERMIS)</option>
+            <option value="organisme_dgrk">ORGANISME DGRK (VIGNETTE)</option>
+            <option value="organisme_arca">ORGANISME ARCA (ASSURANCE)</option>
+            <option value="organisme_ct">ORGANISME CT (CONTRÔLE TECHNIQUE)</option>
+          </select>
+          <input class="form-control mb-2" name="password" placeholder="Mot de passe" required>
+          <button class="btn btn-primary" type="submit">Créer</button>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h4 class="h6 mb-0">Rubrique: Liste des utilisateurs</h4>
+            <button id="refresh-users" class="btn btn-outline-secondary btn-sm" type="button">Rafraîchir</button>
+          </div>
+          <small class="text-muted mb-2 d-block">Total: <span id="users-count">0</span> utilisateur(s)</small>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nom complet</th>
+                  <th>Username</th>
+                  <th>Rôle</th>
+                  <th>Email</th>
+                  <th>Zone</th>
+                  <th>Actif</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-branding">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <form id="branding-logo-form" class="card card-body shadow-sm">
+          <h4 class="h6">Logo du logiciel</h4>
+          <input class="form-control mb-2" type="file" name="logo" accept=".jpg,.jpeg,.png,.bmp,.webp" required>
+          <small id="branding-readonly-note" class="text-muted mb-2 d-none">Lecture seule: modification réservée aux admins techniques.</small>
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Téléverser logo</button>
+            <button class="btn btn-outline-danger" type="button" id="btn-remove-logo">Supprimer</button>
+          </div>
+        </form>
+      </div>
+      <div class="col-lg-7">
+        <div class="card card-body shadow-sm">
+          <h4 class="h6 mb-2">Aperçu logo actuel</h4>
+          <div id="branding-logo-preview" class="branding-logo-preview text-center text-muted">Aucun logo configuré.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tab-logs">
+    <div class="card card-body shadow-sm">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <button id="refresh-logs" class="btn btn-outline-secondary btn-sm" type="button">Rafraîchir</button>
+        <small class="text-muted">Total: <span id="logs-count">0</span> action(s)</small>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mb-0">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Utilisateur</th>
+              <th>Rôle</th>
+              <th>Action</th>
+              <th>Adresse IP</th>
+              <th>Date</th>
+              <th>Détails</th>
+            </tr>
+          </thead>
+          <tbody id="logs-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="admin-error" class="alert alert-danger mt-3 d-none"></div>
+<datalist id="zones-datalist"></datalist>
+
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Modifier un utilisateur</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="edit-user-form">
+        <div class="modal-body">
+          <input type="hidden" name="id" id="edit-user-id">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Nom</label>
+              <input class="form-control" name="nom" id="edit-user-nom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Prénom</label>
+              <input class="form-control" name="prenom" id="edit-user-prenom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Username</label>
+              <input class="form-control" name="username" id="edit-user-username" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email</label>
+              <input class="form-control" name="email" id="edit-user-email">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Téléphone</label>
+              <input class="form-control" name="telephone" id="edit-user-telephone">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Zone d'affectation</label>
+              <select class="form-select" name="zone_affectation" id="edit-user-zone">
+                <option value="">Aucune zone</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Rôle</label>
+              <select class="form-select" name="role" id="edit-user-role" required>
+                <option value="super_admin">Super Administrateur</option>
+                <option value="admin_police">Admin Police</option>
+                <option value="admin_technique">Admin Technique</option>
+                <option value="admin_municipal">Admin Municipal</option>
+                <option value="agent_police">Agent de police</option>
+                <option value="agent_circulation">Agent de circulation</option>
+                <option value="agent_mobile">Agent mobile</option>
+                <option value="organisme_dgi">ORGANISME DGI (CARTE GRISE)</option>
+                <option value="organisme_conadep">ORGANISME CONADEP (PERMIS)</option>
+                <option value="organisme_dgrk">ORGANISME DGRK (VIGNETTE)</option>
+                <option value="organisme_arca">ORGANISME ARCA (ASSURANCE)</option>
+                <option value="organisme_ct">ORGANISME CT (CONTRÔLE TECHNIQUE)</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Actif</label>
+              <select class="form-select" name="is_active" id="edit-user-active">
+                <option value="1">Oui</option>
+                <option value="0">Non</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Nouveau mot de passe (optionnel)</label>
+              <input class="form-control" name="password" id="edit-user-password" type="password">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Push activé</label>
+              <select class="form-select" name="push_enabled" id="edit-user-push">
+                <option value="1">Oui</option>
+                <option value="0">Non</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editVehicleModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Modifier un véhicule</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="edit-vehicle-form">
+        <div class="modal-body">
+          <input type="hidden" name="id" id="edit-vehicle-id">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Plaque</label>
+              <input class="form-control" name="plaque" id="edit-vehicle-plaque" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Marque</label>
+              <input class="form-control" name="marque" id="edit-vehicle-marque">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Modèle</label>
+              <input class="form-control" name="modele" id="edit-vehicle-modele">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Couleur</label>
+              <input class="form-control" name="couleur" id="edit-vehicle-couleur">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Type</label>
+              <input class="form-control" name="type" id="edit-vehicle-type">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Année</label>
+              <input class="form-control" name="annee_fabrication" id="edit-vehicle-annee" type="number">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Numéro de châssis</label>
+              <input class="form-control" name="numero_chassis" id="edit-vehicle-chassis">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Propriétaire</label>
+              <select class="form-select" name="proprietaire_id" id="edit-vehicle-owner-select">
+                <option value="">Aucun</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Photo du véhicule (optionnel)</label>
+              <input class="form-control" name="photo" id="edit-vehicle-photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+              <div id="edit-vehicle-photo-preview" class="mt-2"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editOwnerModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Modifier un propriétaire</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="edit-owner-form">
+        <div class="modal-body">
+          <input type="hidden" name="id" id="edit-owner-id">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Nom</label>
+              <input class="form-control" name="nom" id="edit-owner-nom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Prénom</label>
+              <input class="form-control" name="prenom" id="edit-owner-prenom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Téléphone</label>
+              <input class="form-control" name="telephone" id="edit-owner-telephone">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email</label>
+              <input class="form-control" name="email" id="edit-owner-email">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Adresse</label>
+              <input class="form-control" name="adresse" id="edit-owner-adresse">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Photo du propriétaire (optionnel)</label>
+              <input class="form-control" name="photo" id="edit-owner-photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+              <div id="edit-owner-photo-preview" class="mt-2"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade detail-modal" id="vehicleDocumentsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Statut administratif du véhicule</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <div id="vehicle-compliance-modal-panel" class="vehicle-compliance-panel text-muted">Chargement...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade detail-modal" id="vehicleDetailsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Détails du véhicule</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div id="detail-vehicle-photo" class="d-flex justify-content-center align-items-center h-100"></div>
+          </div>
+          <div class="col-md-8">
+            <table class="table table-sm mb-0">
+              <tbody>
+                <tr><th>Plaque</th><td id="detail-vehicle-plaque">-</td></tr>
+                <tr><th>Marque</th><td id="detail-vehicle-marque">-</td></tr>
+                <tr><th>Modèle</th><td id="detail-vehicle-modele">-</td></tr>
+                <tr><th>Couleur</th><td id="detail-vehicle-couleur">-</td></tr>
+                <tr><th>Type</th><td id="detail-vehicle-type">-</td></tr>
+                <tr><th>Année</th><td id="detail-vehicle-annee">-</td></tr>
+                <tr><th>N° châssis</th><td id="detail-vehicle-chassis">-</td></tr>
+                <tr><th>Propriétaire</th><td id="detail-vehicle-owner">-</td></tr>
+                <tr><th>Créé le</th><td id="detail-vehicle-created">-</td></tr>
+                <tr><th>Mis à jour</th><td id="detail-vehicle-updated">-</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade detail-modal" id="ownerDetailsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Détails du propriétaire</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div id="detail-owner-photo" class="d-flex justify-content-center align-items-center h-100"></div>
+          </div>
+          <div class="col-md-8">
+            <table class="table table-sm mb-0">
+              <tbody>
+                <tr><th>Nom complet</th><td id="detail-owner-fullname">-</td></tr>
+                <tr><th>Téléphone</th><td id="detail-owner-phone">-</td></tr>
+                <tr><th>Email</th><td id="detail-owner-email">-</td></tr>
+                <tr><th>Adresse</th><td id="detail-owner-address">-</td></tr>
+                <tr><th>Nombre de véhicules</th><td id="detail-owner-count">-</td></tr>
+                <tr><th>Plaques associées</th><td id="detail-owner-vehicles">-</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editZoneModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Modifier une zone</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="edit-zone-form">
+        <div class="modal-body">
+          <input type="hidden" name="id" id="edit-zone-id">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Nom</label>
+              <input class="form-control" name="nom" id="edit-zone-nom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Commune</label>
+              <input class="form-control" name="commune" id="edit-zone-commune">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" name="description" id="edit-zone-description"></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Latitude</label>
+              <input class="form-control" name="latitude" id="edit-zone-latitude">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Longitude</label>
+              <input class="form-control" name="longitude" id="edit-zone-longitude">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Périmètre GeoJSON</label>
+              <textarea class="form-control" name="perimetre_geojson" id="edit-zone-geojson"></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Active</label>
+              <select class="form-select" name="active" id="edit-zone-active">
+                <option value="1">Oui</option>
+                <option value="0">Non</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editCameraModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Modifier une caméra</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="edit-camera-form">
+        <div class="modal-body">
+          <input type="hidden" name="id" id="edit-camera-id">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Nom</label>
+              <input class="form-control" name="nom" id="edit-camera-nom" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Commune</label>
+              <input class="form-control" name="commune" id="edit-camera-commune">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Rue</label>
+              <input class="form-control" name="rue" id="edit-camera-rue">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Active</label>
+              <select class="form-select" name="active" id="edit-camera-active">
+                <option value="1">Oui</option>
+                <option value="0">Non</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Latitude</label>
+              <input class="form-control" name="latitude" id="edit-camera-latitude" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Longitude</label>
+              <input class="form-control" name="longitude" id="edit-camera-longitude" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const el = (id) => document.getElementById(id);
+let myPermissions = [];
+let usersCache = [];
+let ownersCache = [];
+let vehiclesCache = [];
+let zonesCache = [];
+let camerasCache = [];
+let editUserModalInstance = null;
+let editVehicleModalInstance = null;
+let editOwnerModalInstance = null;
+let editZoneModalInstance = null;
+let editCameraModalInstance = null;
+let vehicleDetailsModalInstance = null;
+let vehicleDocumentsModalInstance = null;
+let ownerDetailsModalInstance = null;
+let currentComplianceVehicleId = null;
+
+function showError(message) {
+  const box = el("admin-error");
+  box.textContent = message;
+  box.classList.remove("d-none");
+}
+
+function hideError() {
+  el("admin-error").classList.add("d-none");
+}
+
+function hasPermission(permission) {
+  return myPermissions.includes(permission);
+}
+
+async function apiJson(url, options = {}) {
+  const response = await fetch(url, options);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Erreur ${response.status}`);
+  }
+  return payload;
+}
+
+function mediaUrl(path) {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  return `/${String(path).replace(/^\/+/, "")}`;
+}
+
+function thumbHtml(path, altText) {
+  const src = mediaUrl(path);
+  if (!src) return '<span class="text-muted small">-</span>';
+  return `<img src="${src}" alt="${altText}" class="entity-thumb" loading="lazy">`;
+}
+
+function renderBrandingLogo(path) {
+  const container = el("branding-logo-preview");
+  if (!container) return;
+  const src = mediaUrl(path);
+  if (!src) {
+    container.innerHTML = '<span class="text-muted">Aucun logo configuré.</span>';
+    return;
+  }
+  container.innerHTML = `
+    <img src="${src}" alt="Logo logiciel" class="branding-logo-image mb-2" loading="lazy">
+    <div><small class="text-muted">${path}</small></div>
+  `;
+}
+
+function textOrDash(value) {
+  if (value === null || value === undefined) return "-";
+  const text = String(value).trim();
+  return text ? text : "-";
+}
+
+function renderSeries(items) {
+  const container = el("series-container");
+  if (!items.length) {
+    container.innerHTML = "<small class='text-muted'>Aucune donnée disponible.</small>";
+    return;
+  }
+  const max = Math.max(...items.map(i => i.total), 1);
+  container.innerHTML = items.map((item) => {
+    const pct = Math.round((item.total / max) * 100);
+    return `
+      <div class="series-item mb-2">
+        <div class="d-flex justify-content-between align-items-center">
+          <small class="series-label">${item.day}</small>
+          <small class="series-value">${item.total}</small>
+        </div>
+        <div class="progress series-progress" role="progressbar" aria-label="Passages du ${item.day}">
+          <div class="progress-bar" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function ownerOptionsHtml(selectedId = "") {
+  const selected = String(selectedId ?? "");
+  const options = ['<option value="">Sélectionner un propriétaire</option>'];
+  for (const owner of ownersCache) {
+    const label = `${owner.prenom || ""} ${owner.nom || ""}`.trim() || `ID ${owner.id}`;
+    const isSelected = selected !== "" && String(owner.id) === selected ? "selected" : "";
+    options.push(`<option value="${owner.id}" ${isSelected}>${label}</option>`);
+  }
+  return options.join("");
+}
+
+function syncVehicleOwnerSelects(selectedCreate = "") {
+  const createSelect = el("vehicle-owner-select");
+  if (createSelect) {
+    createSelect.innerHTML = ownerOptionsHtml(selectedCreate);
+  }
+}
+
+function syncZoneDatalist() {
+  const datalist = el("zones-datalist");
+  const createSelect = el("create-user-zone");
+  const editSelect = el("edit-user-zone");
+  const selectedCreate = createSelect ? createSelect.value : "";
+  const selectedEdit = editSelect ? editSelect.value : "";
+  if (datalist) datalist.innerHTML = "";
+  if (createSelect) createSelect.innerHTML = '<option value="">Zone d\'affectation (optionnel)</option>';
+  if (editSelect) editSelect.innerHTML = '<option value="">Aucune zone</option>';
+  const seen = new Set();
+  for (const zone of zonesCache) {
+    const value = (zone.nom || "").trim();
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    if (datalist) {
+      const option = document.createElement("option");
+      option.value = value;
+      if (zone.commune) option.label = zone.commune;
+      datalist.appendChild(option);
+    }
+    if (createSelect) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = zone.commune ? `${value} (${zone.commune})` : value;
+      createSelect.appendChild(option);
+    }
+    if (editSelect) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = zone.commune ? `${value} (${zone.commune})` : value;
+      editSelect.appendChild(option);
+    }
+  }
+
+  const ensureSelectedValue = (selectEl, selectedValue, emptyLabel) => {
+    if (!selectEl || !selectedValue) return;
+    const alreadyThere = Array.from(selectEl.options).some((opt) => opt.value === selectedValue);
+    if (!alreadyThere) {
+      const custom = document.createElement("option");
+      custom.value = selectedValue;
+      custom.textContent = `${selectedValue} (${emptyLabel})`;
+      selectEl.appendChild(custom);
+    }
+    selectEl.value = selectedValue;
+  };
+  ensureSelectedValue(createSelect, selectedCreate, "hors liste");
+  ensureSelectedValue(editSelect, selectedEdit, "hors liste");
+}
+
+function setUserZoneSelectValue(zoneName) {
+  const select = el("edit-user-zone");
+  if (!select) return;
+  const value = (zoneName || "").trim();
+  if (!value) {
+    select.value = "";
+    return;
+  }
+  const exists = Array.from(select.options).some((opt) => opt.value === value);
+  if (!exists) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = `${value} (hors liste)`;
+    select.appendChild(option);
+  }
+  select.value = value;
+}
+
+async function syncAdminState({ includeLogs = true } = {}) {
+  const tasks = [loadDashboard()];
+  if (hasPermission("documents:view")) tasks.push(loadDocumentCatalog());
+  if (hasPermission("vehicules:view")) tasks.push(loadVehicles());
+  if (hasPermission("proprietaires:view")) tasks.push(loadOwners());
+  if (hasPermission("cameras:view")) tasks.push(loadCameras());
+  if (hasPermission("zones:view")) tasks.push(loadZones());
+  if (hasPermission("users:view")) tasks.push(loadUsers());
+  if (hasPermission("branding:view")) tasks.push(loadBrandingLogo());
+  if (includeLogs && hasPermission("logs:view")) tasks.push(loadLogs());
+  await Promise.all(tasks);
+}
+
+async function loadDashboard() {
+  const data = await apiJson("/admin/dashboard");
+  el("kpi-passages").textContent = data.widgets.passages_today;
+  el("kpi-alertes").textContent = data.widgets.pending_alerts;
+  el("kpi-signales").textContent = data.widgets.flagged_vehicles;
+  el("kpi-docs").textContent = data.widgets.expired_documents;
+  el("kpi-ocr").textContent = `${data.widgets.recognition_rate}%`;
+  renderSeries(data.series);
+}
+
+async function loadVehicles() {
+  const q = encodeURIComponent(el("vehicle-search").value.trim());
+  const data = await apiJson(`/admin/vehicules?search=${q}`);
+  const items = data.items || [];
+  vehiclesCache = items;
+  el("vehicles-count").textContent = String(items.length);
+  syncDocumentVehicleSelect(el("documents-vehicle-select")?.value || "");
+  const tbody = el("vehicles-table-body");
+  tbody.innerHTML = "";
+  const canManageVehicles = hasPermission("vehicules:manage");
+  const canLinkOwner = canManageVehicles && hasPermission("proprietaires:view");
+
+  for (const vehicle of items) {
+    const ownerFullName = `${vehicle.proprietaire_prenom || ""} ${vehicle.proprietaire_nom || ""}`.trim();
+    const tr = document.createElement("tr");
+    const detailsButton = `<button class="btn btn-sm btn-outline-info me-1" data-action="detail-vehicle" data-vehicle-id="${vehicle.id}">Détails</button>`;
+    const documentsButton = hasPermission("documents:view")
+      ? `<button class="btn btn-sm btn-outline-success me-1" data-action="documents-vehicle" data-vehicle-id="${vehicle.id}">Documents</button>`
+      : "";
+    const ownerQuickActions = canLinkOwner
+      ? `
+        <button class="btn btn-sm btn-outline-secondary me-1" data-action="quick-link-vehicle" data-vehicle-id="${vehicle.id}">Lier</button>
+      `
+      : "";
+    const actions = canManageVehicles
+      ? `
+        ${detailsButton}
+        ${documentsButton}
+        ${ownerQuickActions}
+        <button class="btn btn-sm btn-outline-primary me-1" data-action="edit-vehicle" data-vehicle-id="${vehicle.id}">Modifier</button>
+        <button class="btn btn-sm btn-outline-danger" data-action="delete-vehicle" data-vehicle-id="${vehicle.id}">Supprimer</button>
+      `
+      : `${detailsButton}${documentsButton}`;
+    tr.innerHTML = `
+      <td>${vehicle.id ?? ""}</td>
+      <td>${vehicle.plaque ?? ""}</td>
+      <td>${thumbHtml(vehicle.photo_path, `Véhicule ${vehicle.plaque || ""}`)}</td>
+      <td>${(vehicle.marque || "")} ${(vehicle.modele || "")}</td>
+      <td>${vehicle.couleur || ""}</td>
+      <td>${vehicle.type || ""}</td>
+      <td>${ownerFullName || "-"}</td>
+      <td>${actions}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadOwners() {
+  const q = encodeURIComponent(el("owner-search").value.trim());
+  const data = await apiJson(`/admin/proprietaires?search=${q}`);
+  const items = data.items || [];
+  ownersCache = items;
+  el("owners-count").textContent = String(items.length);
+  const tbody = el("owners-table-body");
+  tbody.innerHTML = "";
+  const canManageOwners = hasPermission("proprietaires:manage");
+
+  for (const owner of items) {
+    const fullName = `${owner.prenom || ""} ${owner.nom || ""}`.trim();
+    const detailsButton = `<button class="btn btn-sm btn-outline-info me-1" data-action="detail-owner" data-owner-id="${owner.id}">Détails</button>`;
+    const actions = canManageOwners
+      ? `
+        ${detailsButton}
+        <button class="btn btn-sm btn-outline-primary me-1" data-action="edit-owner" data-owner-id="${owner.id}">Modifier</button>
+        <button class="btn btn-sm btn-outline-danger" data-action="delete-owner" data-owner-id="${owner.id}">Supprimer</button>
+      `
+      : detailsButton;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${owner.id ?? ""}</td>
+      <td>${fullName}</td>
+      <td>${thumbHtml(owner.photo_path, `Propriétaire ${fullName}`)}</td>
+      <td>${owner.telephone || ""}</td>
+      <td>${owner.email || ""}</td>
+      <td>${owner.vehicules_count || 0}</td>
+      <td>${actions}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+  syncVehicleOwnerSelects();
+}
+
+async function loadCameras() {
+  const data = await apiJson("/admin/cameras");
+  const items = data.items || [];
+  camerasCache = items;
+  el("cameras-count").textContent = String(items.length);
+  const tbody = el("cameras-table-body");
+  tbody.innerHTML = "";
+  const canManageCameras = hasPermission("cameras:manage");
+
+  for (const camera of items) {
+    const tr = document.createElement("tr");
+    const actions = canManageCameras
+      ? `
+        <button class="btn btn-sm btn-outline-primary me-1" data-action="edit-camera" data-camera-id="${camera.id}">Modifier</button>
+        <button class="btn btn-sm btn-outline-danger" data-action="delete-camera" data-camera-id="${camera.id}">Supprimer</button>
+      `
+      : `<span class="text-muted small">Lecture seule</span>`;
+    tr.innerHTML = `
+      <td>${camera.id ?? ""}</td>
+      <td>${camera.nom ?? ""}</td>
+      <td>${camera.rue ?? ""}</td>
+      <td>${camera.commune ?? ""}</td>
+      <td>${camera.latitude ?? ""}</td>
+      <td>${camera.longitude ?? ""}</td>
+      <td>${Number(camera.active) === 1 ? "Oui" : "Non"}</td>
+      <td>${actions}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadZones() {
+  const data = await apiJson("/admin/zones");
+  const items = data.items || [];
+  zonesCache = items;
+  el("zones-count").textContent = String(items.length);
+  syncZoneDatalist();
+  const tbody = el("zones-table-body");
+  tbody.innerHTML = "";
+  const canManageZones = hasPermission("zones:manage");
+
+  for (const zone of items) {
+    const tr = document.createElement("tr");
+    const lat = zone.latitude ?? "";
+    const lng = zone.longitude ?? "";
+    const activeLabel = Number(zone.active) === 1 ? "Oui" : "Non";
+    const actionButtons = canManageZones
+      ? `
+        <button class="btn btn-sm btn-outline-primary me-1" data-action="edit-zone" data-zone-id="${zone.id}">Modifier</button>
+        <button class="btn btn-sm btn-outline-danger" data-action="delete-zone" data-zone-id="${zone.id}">Supprimer</button>
+      `
+      : `<span class="text-muted small">Lecture seule</span>`;
+    tr.innerHTML = `
+      <td>${zone.id ?? ""}</td>
+      <td>${zone.nom ?? ""}</td>
+      <td>${zone.commune ?? ""}</td>
+      <td>${lat}</td>
+      <td>${lng}</td>
+      <td>${activeLabel}</td>
+      <td>${actionButtons}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadUsers() {
+  const data = await apiJson("/admin/utilisateurs");
+  const items = data.items || [];
+  usersCache = items;
+  const tbody = el("users-table-body");
+  el("users-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  const roleLabels = {
+    super_admin: "Super admin",
+    admin_police: "Admin police",
+    admin_technique: "Admin technique",
+    admin_municipal: "Admin municipal",
+    agent_police: "Agent police",
+    agent_circulation: "Agent circulation",
+    agent_mobile: "Agent mobile",
+    organisme_dgi: "ORGANISME DGI",
+    organisme_conadep: "ORGANISME CONADEP",
+    organisme_dgrk: "ORGANISME DGRK",
+    organisme_arca: "ORGANISME ARCA",
+    organisme_ct: "ORGANISME CT",
+  };
+  for (const user of items) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${user.id ?? ""}</td>
+      <td>${(user.prenom || "")} ${(user.nom || "")}</td>
+      <td>${user.username || ""}</td>
+      <td>${roleLabels[user.role] || user.role || ""}</td>
+      <td>${user.email || ""}</td>
+      <td>${user.zone_affectation || "-"}</td>
+      <td>${Number(user.is_active) === 1 ? "Oui" : "Non"}</td>
+      <td>
+        <button class="btn btn-sm btn-outline-primary" data-action="edit-user" data-user-id="${user.id}">Modifier</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadLogs() {
+  const data = await apiJson("/admin/action-logs?limit=100");
+  const items = data.items || [];
+  const tbody = el("logs-table-body");
+  el("logs-count").textContent = String(items.length);
+  tbody.innerHTML = "";
+  for (const log of items) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${log.id ?? ""}</td>
+      <td>${log.username ?? ""}</td>
+      <td>${log.role ?? "-"}</td>
+      <td><code>${log.action ?? ""}</code></td>
+      <td>${log.ip_address ?? "-"}</td>
+      <td>${log.created_at ?? ""}</td>
+      <td><small>${log.details ?? "-"}</small></td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadBrandingLogo() {
+  const data = await apiJson("/admin/branding/logo");
+  renderBrandingLogo(data.logo_path || "");
+}
+
+function vehicleTitle(vehicle) {
+  const plaque = textOrDash(vehicle?.plaque);
+  const marque = (vehicle?.marque || "").trim();
+  const modele = (vehicle?.modele || "").trim();
+  const label = [marque, modele].filter(Boolean).join(" ");
+  return label ? `${plaque} – ${label}` : plaque;
+}
+
+function syncDocumentVehicleSelect(selectedId = "", sourceItems = null) {
+  const select = el("documents-vehicle-select");
+  if (!select) return;
+  const selected = String(selectedId ?? "");
+  const items = sourceItems ?? vehiclesCache;
+  select.innerHTML = '<option value="">Sélectionner un véhicule</option>';
+  for (const vehicle of items) {
+    const option = document.createElement("option");
+    option.value = String(vehicle.id);
+    option.textContent = vehicleTitle(vehicle);
+    select.appendChild(option);
+  }
+  if (selected) select.value = selected;
+}
+
+function renderDocumentCatalogTable(catalogItems = []) {
+  const tbody = el("document-catalog-table-body");
+  if (!tbody) return;
+  if (!catalogItems.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">Catalogue indisponible.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = catalogItems
+    .map(
+      (item) => `
+        <tr>
+          <td><strong>${item.label}</strong></td>
+          <td class="organisme-name">${item.organisme}</td>
+          <td>${item.delai_validite || "-"}</td>
+          <td><small>${item.action_gombetrack || "-"}</small></td>
+          <td><small class="text-muted">${item.alerte_si || "-"}</small></td>
+        </tr>
+      `
+    )
+    .join("");
+}
+
+function validationOrganismeLabel(value) {
+  const map = {
+    en_attente: "En attente",
+    approuve: "Approuvé",
+    rejete: "Rejeté",
+  };
+  return map[value] || value || "En attente";
+}
+
+function validationOrganismeBadge(value) {
+  const map = {
+    en_attente: "text-bg-warning",
+    approuve: "text-bg-success",
+    rejete: "text-bg-danger",
+  };
+  return map[value] || "text-bg-secondary";
+}
+
+function formatVerificationDate(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("fr-FR");
+}
+
+function documentStatusBadge(item) {
+  if (item.en_ordre) return '<span class="badge text-bg-success">En ordre</span>';
+  if (item.expired) return '<span class="badge text-bg-danger">Expiré</span>';
+  if (item.never_verified) return '<span class="badge text-bg-secondary">Non vérifié</span>';
+  return '<span class="badge text-bg-warning">Non conforme</span>';
+}
+
+function buildCompliancePanelHtml(data, { panelId = "vehicle-compliance-checks" } = {}) {
+  const vehicle = data.vehicle || {};
+  const items = data.items || [];
+  const globalOk = Boolean(data.statut_global_ok);
+  const nonConformes = Number(data.non_conformes_count || 0);
+  const globalClass = globalOk ? "vehicle-compliance-global-ok" : "vehicle-compliance-global-bad";
+  const globalDetail = globalOk
+    ? "Tous les documents sont conformes."
+    : `car ${nonConformes} document${nonConformes > 1 ? "s" : ""} non conforme${nonConformes > 1 ? "s" : ""}`;
+
+  const checks = items
+    .map((item) => {
+      const icon = item.en_ordre ? "☑" : "☐";
+      const verifier = item.verifie_par ? `Vérifié par : ${item.verifie_par}` : "Non vérifié";
+      const validator = item.validateur_organisme ? ` — ${item.validateur_organisme}` : "";
+      const lastCheck = item.derniere_verification
+        ? `Dernière vérification : ${formatVerificationDate(item.derniere_verification)}`
+        : "Dernière vérification : -";
+      const expiry = item.date_expiration && item.validity_days
+        ? `Expire le : ${formatVerificationDate(item.date_expiration)}`
+        : item.validity_days === null || item.validity_days === undefined
+          ? "Validité : permanente"
+          : "Expire le : -";
+      const daysLeft =
+        item.jours_restants !== null && item.jours_restants !== undefined && item.en_ordre
+          ? `<small class="text-muted d-block">${item.jours_restants} jour(s) restant(s)</small>`
+          : item.expired
+            ? '<small class="text-danger d-block">Revérification requise</small>'
+            : "";
+      return `
+        <div class="vehicle-compliance-item">
+          <div class="d-flex align-items-start gap-2 mb-1">
+            <span class="vehicle-compliance-icon">${icon}</span>
+            <span>
+              <strong>${item.label}</strong>
+              <small class="text-muted d-block organisme-name">${item.organisme}</small>
+              <small class="text-muted d-block">${item.delai_validite || ""}</small>
+            </span>
+          </div>
+          <div class="mt-1">
+            ${documentStatusBadge(item)}
+            <small class="text-muted ms-2">${verifier}${validator}</small>
+          </div>
+          <div class="mt-1">
+            <small class="text-muted d-block">${lastCheck}</small>
+            <small class="text-muted d-block">${expiry}</small>
+            ${daysLeft}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="vehicle-compliance-card">
+      <div class="vehicle-compliance-header">VÉHICULE : ${vehicleTitle(vehicle).toUpperCase()}</div>
+      <div class="vehicle-compliance-section-title">STATUT ADMINISTRATIF (consultation) :</div>
+      <div id="${panelId}" class="vehicle-compliance-list">${checks}</div>
+      <div class="vehicle-compliance-global ${globalClass}">
+        STATUT GLOBAL : ${data.statut_global || "PAS EN ORDRE"}
+        <small class="d-block mt-1">${globalDetail}</small>
+        ${
+          !globalOk
+            ? '<small class="d-block mt-1 text-danger">Alerte possible lors du passage devant une caméra.</small>'
+            : ""
+        }
+      </div>
+    </div>
+  `;
+}
+
+async function loadDocumentCatalog() {
+  if (!hasPermission("documents:view")) return;
+  const data = await apiJson("/admin/documents/catalog");
+  renderDocumentCatalogTable(data.items || []);
+}
+
+async function loadVehicleCompliance(vehiculeId, { target = "panel" } = {}) {
+  const id = Number(vehiculeId || 0);
+  if (!id) throw new Error("Véhicule requis");
+  const data = await apiJson(`/admin/vehicules/${id}/documents/compliance`);
+  const html = buildCompliancePanelHtml(data, {
+    panelId: target === "modal" ? "vehicle-compliance-modal-checks" : "vehicle-compliance-checks",
+  });
+
+  if (target === "modal") {
+    el("vehicle-compliance-modal-panel").innerHTML = html;
+    return data;
+  }
+
+  el("vehicle-compliance-panel").innerHTML = html;
+  return data;
+}
+
+async function openVehicleDocumentsModal(vehicleId) {
+  if (!hasPermission("documents:view")) {
+    showError("Accès documents non autorisé");
+    return;
+  }
+  if (!vehicleDocumentsModalInstance) {
+    vehicleDocumentsModalInstance = new bootstrap.Modal(el("vehicleDocumentsModal"));
+  }
+  el("vehicle-compliance-modal-panel").textContent = "Chargement...";
+  vehicleDocumentsModalInstance.show();
+  await loadVehicleCompliance(vehicleId, { target: "modal" });
+}
+
+async function initPermissions() {
+  const data = await apiJson("/admin/me");
+  myPermissions = data.permissions || [];
+
+  function hideAdminTab(targetSelector) {
+    const trigger = document.querySelector(`[data-bs-target="${targetSelector}"]`);
+    trigger?.closest("li")?.remove();
+    document.querySelector(targetSelector)?.remove();
+  }
+
+  function finalizeAdminTabs() {
+    const tabList = el("adminTabs");
+    if (!tabList) return;
+    if (!tabList.querySelector("li")) {
+      tabList.classList.add("d-none");
+      tabList.nextElementSibling?.classList.add("border-0");
+      return;
+    }
+    const activeLink = tabList.querySelector(".nav-link.active");
+    if (!activeLink) {
+      tabList.querySelector(".nav-link")?.click();
+    }
+  }
+
+  if (!hasPermission("vehicules:view")) {
+    hideAdminTab("#tab-vehicules");
+  }
+  if (!hasPermission("proprietaires:view")) {
+    hideAdminTab("#tab-proprietaires");
+    const createOwnerSelect = el("vehicle-owner-select");
+    if (createOwnerSelect) createOwnerSelect.disabled = true;
+  } else if (!hasPermission("proprietaires:manage")) {
+    const form = el("owner-form");
+    if (form) {
+      for (const field of form.querySelectorAll("input, textarea, select, button")) {
+        field.disabled = true;
+      }
+    }
+    const note = el("owner-readonly-note");
+    if (note) note.classList.remove("d-none");
+  }
+  if (!hasPermission("vehicules:manage")) {
+    const form = el("vehicle-form");
+    if (form) {
+      for (const field of form.querySelectorAll("input, textarea, select, button")) {
+        field.disabled = true;
+      }
+    }
+    const note = el("vehicle-readonly-note");
+    if (note) note.classList.remove("d-none");
+  }
+  if (!hasPermission("documents:view")) {
+    hideAdminTab("#tab-documents");
+  }
+  if (!hasPermission("cameras:view")) {
+    hideAdminTab("#tab-cameras");
+  } else if (!hasPermission("cameras:manage")) {
+    const form = el("camera-form");
+    if (form) {
+      for (const field of form.querySelectorAll("input, textarea, select, button")) {
+        field.disabled = true;
+      }
+    }
+    const note = el("camera-readonly-note");
+    if (note) note.classList.remove("d-none");
+  }
+  if (!hasPermission("zones:view")) {
+    hideAdminTab("#tab-zones");
+  } else if (!hasPermission("zones:manage")) {
+    const form = el("zone-form");
+    if (form) {
+      for (const field of form.querySelectorAll("input, textarea, select, button")) {
+        field.disabled = true;
+      }
+    }
+    const note = el("zone-readonly-note");
+    if (note) note.classList.remove("d-none");
+  }
+  if (!hasPermission("users:view")) {
+    hideAdminTab("#tab-utilisateurs");
+  }
+  if (!hasPermission("branding:view")) {
+    hideAdminTab("#tab-branding");
+  } else if (!hasPermission("branding:manage")) {
+    const form = el("branding-logo-form");
+    if (form) {
+      for (const field of form.querySelectorAll("input, button")) {
+        field.disabled = true;
+      }
+    }
+    const note = el("branding-readonly-note");
+    if (note) note.classList.remove("d-none");
+  }
+  if (!hasPermission("logs:view")) {
+    hideAdminTab("#tab-logs");
+  }
+  finalizeAdminTabs();
+}
+
+el("vehicle-search-btn").addEventListener("click", loadVehicles);
+el("vehicle-refresh-btn").addEventListener("click", loadVehicles);
+el("owner-search-btn").addEventListener("click", loadOwners);
+el("owner-refresh-btn").addEventListener("click", loadOwners);
+
+if (window.GTSearch) {
+  GTSearch.bindLiveSearch(el("vehicle-search"), () => loadVehicles(), { delay: 350 });
+  GTSearch.bindLiveSearch(el("owner-search"), () => loadOwners(), { delay: 350 });
+  GTSearch.bindVehicleAutocomplete(el("vehicle-search"), {
+    onSelect: (vehicle) => {
+      el("vehicle-search").value = vehicle.plaque || GTSearch.extractPlaque(GTSearch.vehicleLabel(vehicle));
+      loadVehicles();
+    },
+  });
+  GTSearch.bindOwnerAutocomplete(el("owner-search"), {
+    onSelect: (owner) => {
+      el("owner-search").value = `${owner.prenom || ""} ${owner.nom || ""}`.trim();
+      loadOwners();
+    },
+  });
+  GTSearch.bindLiveSearch(
+    el("documents-vehicle-filter"),
+    (query) => {
+      const filtered = GTSearch.filterLocalItems(vehiclesCache, query, (vehicle) => vehicleTitle(vehicle));
+      syncDocumentVehicleSelect(el("documents-vehicle-select")?.value || "", filtered);
+    },
+    { delay: 200, minLength: 0 }
+  );
+}
+
+el("documents-load-btn")?.addEventListener("click", async () => {
+  hideError();
+  try {
+    const vehiculeId = el("documents-vehicle-select").value;
+    if (!vehiculeId) throw new Error("Sélectionnez un véhicule.");
+    await loadVehicleCompliance(vehiculeId, { target: "panel" });
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("vehicle-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = new FormData(event.target);
+    if (!(payload.get("annee_fabrication") || "").toString().trim()) payload.delete("annee_fabrication");
+    if (!(payload.get("proprietaire_id") || "").toString().trim()) {
+      throw new Error("Veuillez sélectionner un propriétaire.");
+    }
+    await apiJson("/admin/vehicules", {
+      method: "POST",
+      body: payload,
+    });
+    event.target.reset();
+    syncVehicleOwnerSelects();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("owner-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = new FormData(event.target);
+    await apiJson("/admin/proprietaires", {
+      method: "POST",
+      body: payload,
+    });
+    event.target.reset();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("camera-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const form = new FormData(event.target);
+    const payload = Object.fromEntries(form.entries());
+    payload.active = form.get("active") ? 1 : 0;
+    await apiJson("/admin/cameras", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    event.target.reset();
+    el("camera-active").checked = true;
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("refresh-cameras").addEventListener("click", async () => {
+  hideError();
+  try {
+    await loadCameras();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("zone-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const form = new FormData(event.target);
+    const payload = Object.fromEntries(form.entries());
+    payload.active = form.get("active") ? 1 : 0;
+    if (payload.latitude === "") delete payload.latitude;
+    if (payload.longitude === "") delete payload.longitude;
+    if (payload.perimetre_geojson === "") delete payload.perimetre_geojson;
+    await apiJson("/admin/zones", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    event.target.reset();
+    el("zone-active").checked = true;
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = Object.fromEntries(new FormData(event.target).entries());
+    await apiJson("/admin/utilisateurs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    event.target.reset();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("refresh-users").addEventListener("click", async () => {
+  hideError();
+  try {
+    await loadUsers();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("refresh-zones").addEventListener("click", async () => {
+  hideError();
+  try {
+    await loadZones();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("branding-logo-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = new FormData(event.target);
+    await apiJson("/admin/branding/logo", {
+      method: "POST",
+      body: payload,
+    });
+    event.target.reset();
+    await loadBrandingLogo();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("btn-remove-logo").addEventListener("click", async () => {
+  hideError();
+  try {
+    if (!confirm("Supprimer le logo du logiciel ?")) return;
+    await apiJson("/admin/branding/logo", { method: "DELETE" });
+    await loadBrandingLogo();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+function openEditUserModal(userId) {
+  const user = usersCache.find((u) => Number(u.id) === Number(userId));
+  if (!user) {
+    showError("Utilisateur introuvable");
+    return;
+  }
+  el("edit-user-id").value = user.id ?? "";
+  el("edit-user-nom").value = user.nom ?? "";
+  el("edit-user-prenom").value = user.prenom ?? "";
+  el("edit-user-username").value = user.username ?? "";
+  el("edit-user-email").value = user.email ?? "";
+  el("edit-user-telephone").value = user.telephone ?? "";
+  setUserZoneSelectValue(user.zone_affectation ?? "");
+  el("edit-user-role").value = user.role ?? "agent_mobile";
+  el("edit-user-active").value = String(Number(user.is_active ?? 1));
+  el("edit-user-push").value = String(Number(user.push_enabled ?? 1));
+  el("edit-user-password").value = "";
+
+  if (!editUserModalInstance) {
+    editUserModalInstance = new bootstrap.Modal(el("editUserModal"));
+  }
+  editUserModalInstance.show();
+}
+
+function openEditVehicleModal(vehicleId) {
+  const vehicle = vehiclesCache.find((v) => Number(v.id) === Number(vehicleId));
+  if (!vehicle) {
+    showError("Véhicule introuvable");
+    return;
+  }
+  el("edit-vehicle-id").value = vehicle.id ?? "";
+  el("edit-vehicle-plaque").value = vehicle.plaque ?? "";
+  el("edit-vehicle-marque").value = vehicle.marque ?? "";
+  el("edit-vehicle-modele").value = vehicle.modele ?? "";
+  el("edit-vehicle-couleur").value = vehicle.couleur ?? "";
+  el("edit-vehicle-type").value = vehicle.type ?? "";
+  el("edit-vehicle-annee").value = vehicle.annee_fabrication ?? "";
+  el("edit-vehicle-chassis").value = vehicle.numero_chassis ?? "";
+  const editOwnerSelect = el("edit-vehicle-owner-select");
+  if (editOwnerSelect) {
+    editOwnerSelect.innerHTML = ownerOptionsHtml(vehicle.proprietaire_id ?? "");
+    if (!hasPermission("proprietaires:view")) {
+      editOwnerSelect.disabled = true;
+      if (vehicle.proprietaire_id) {
+        const ownerLabel = `${vehicle.proprietaire_prenom || ""} ${vehicle.proprietaire_nom || ""}`.trim() || "Propriétaire lié";
+        editOwnerSelect.innerHTML = `<option value="${vehicle.proprietaire_id}" selected>${ownerLabel}</option>`;
+      } else {
+        editOwnerSelect.innerHTML = `<option value="">Aucun</option>`;
+      }
+    } else {
+      editOwnerSelect.disabled = false;
+    }
+  }
+  const vehiclePreview = el("edit-vehicle-photo-preview");
+  if (vehiclePreview) {
+    vehiclePreview.innerHTML = thumbHtml(vehicle.photo_path, `Véhicule ${vehicle.plaque || ""}`);
+  }
+  const vehicleFileInput = el("edit-vehicle-photo");
+  if (vehicleFileInput) vehicleFileInput.value = "";
+  if (!editVehicleModalInstance) {
+    editVehicleModalInstance = new bootstrap.Modal(el("editVehicleModal"));
+  }
+  editVehicleModalInstance.show();
+}
+
+function openEditOwnerModal(ownerId) {
+  const owner = ownersCache.find((o) => Number(o.id) === Number(ownerId));
+  if (!owner) {
+    showError("Propriétaire introuvable");
+    return;
+  }
+  el("edit-owner-id").value = owner.id ?? "";
+  el("edit-owner-nom").value = owner.nom ?? "";
+  el("edit-owner-prenom").value = owner.prenom ?? "";
+  el("edit-owner-telephone").value = owner.telephone ?? "";
+  el("edit-owner-email").value = owner.email ?? "";
+  el("edit-owner-adresse").value = owner.adresse ?? "";
+  const ownerPreview = el("edit-owner-photo-preview");
+  if (ownerPreview) {
+    ownerPreview.innerHTML = thumbHtml(owner.photo_path, `Propriétaire ${owner.prenom || ""} ${owner.nom || ""}`);
+  }
+  const ownerFileInput = el("edit-owner-photo");
+  if (ownerFileInput) ownerFileInput.value = "";
+  if (!editOwnerModalInstance) {
+    editOwnerModalInstance = new bootstrap.Modal(el("editOwnerModal"));
+  }
+  editOwnerModalInstance.show();
+}
+
+function openVehicleDetailsModal(vehicleId) {
+  const vehicle = vehiclesCache.find((v) => Number(v.id) === Number(vehicleId));
+  if (!vehicle) {
+    showError("Véhicule introuvable");
+    return;
+  }
+  const ownerName = `${vehicle.proprietaire_prenom || ""} ${vehicle.proprietaire_nom || ""}`.trim();
+  el("detail-vehicle-photo").innerHTML = thumbHtml(vehicle.photo_path, `Véhicule ${vehicle.plaque || ""}`);
+  el("detail-vehicle-plaque").textContent = textOrDash(vehicle.plaque);
+  el("detail-vehicle-marque").textContent = textOrDash(vehicle.marque);
+  el("detail-vehicle-modele").textContent = textOrDash(vehicle.modele);
+  el("detail-vehicle-couleur").textContent = textOrDash(vehicle.couleur);
+  el("detail-vehicle-type").textContent = textOrDash(vehicle.type);
+  el("detail-vehicle-annee").textContent = textOrDash(vehicle.annee_fabrication);
+  el("detail-vehicle-chassis").textContent = textOrDash(vehicle.numero_chassis);
+  el("detail-vehicle-owner").textContent = textOrDash(ownerName);
+  el("detail-vehicle-created").textContent = textOrDash(vehicle.created_at);
+  el("detail-vehicle-updated").textContent = textOrDash(vehicle.updated_at);
+  if (!vehicleDetailsModalInstance) {
+    vehicleDetailsModalInstance = new bootstrap.Modal(el("vehicleDetailsModal"));
+  }
+  vehicleDetailsModalInstance.show();
+}
+
+function openOwnerDetailsModal(ownerId) {
+  const owner = ownersCache.find((o) => Number(o.id) === Number(ownerId));
+  if (!owner) {
+    showError("Propriétaire introuvable");
+    return;
+  }
+  const fullName = `${owner.prenom || ""} ${owner.nom || ""}`.trim();
+  el("detail-owner-photo").innerHTML = thumbHtml(owner.photo_path, `Propriétaire ${fullName}`);
+  el("detail-owner-fullname").textContent = textOrDash(fullName);
+  el("detail-owner-phone").textContent = textOrDash(owner.telephone);
+  el("detail-owner-email").textContent = textOrDash(owner.email);
+  el("detail-owner-address").textContent = textOrDash(owner.adresse);
+  el("detail-owner-count").textContent = textOrDash(owner.vehicules_count);
+  el("detail-owner-vehicles").textContent = textOrDash(owner.vehicules_plaques);
+  if (!ownerDetailsModalInstance) {
+    ownerDetailsModalInstance = new bootstrap.Modal(el("ownerDetailsModal"));
+  }
+  ownerDetailsModalInstance.show();
+}
+
+function ownersPromptText() {
+  const lines = ownersCache
+    .slice(0, 30)
+    .map((o) => `${o.id}: ${(o.prenom || "")} ${(o.nom || "")}`.trim());
+  const suffix = ownersCache.length > 30 ? "\n... (liste tronquée)" : "";
+  return lines.join("\n") + suffix;
+}
+
+async function quickLinkVehicle(vehicleId) {
+  if (!hasPermission("proprietaires:view")) {
+    showError("Permission insuffisante pour lier un propriétaire.");
+    return;
+  }
+  if (ownersCache.length === 0) {
+    await loadOwners();
+  }
+  if (ownersCache.length === 0) {
+    showError("Aucun propriétaire disponible.");
+    return;
+  }
+  const input = prompt(
+    "Saisissez l'ID du propriétaire à lier:\n\n" + ownersPromptText()
+  );
+  if (input === null) return;
+  const ownerId = Number(input.trim());
+  if (!ownerId || !ownersCache.some((o) => Number(o.id) === ownerId)) {
+    showError("ID propriétaire invalide.");
+    return;
+  }
+  if (!confirm(`Confirmer la liaison du véhicule #${vehicleId} au propriétaire #${ownerId} ?`)) return;
+  await apiJson("/admin/vehicules", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: Number(vehicleId), proprietaire_id: ownerId }),
+  });
+  await syncAdminState();
+}
+
+async function quickUnlinkVehicle(vehicleId) {
+  if (!confirm(`Confirmer la déliaison du propriétaire pour le véhicule #${vehicleId} ?`)) return;
+  await apiJson("/admin/vehicules", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: Number(vehicleId), proprietaire_id: null }),
+  });
+  await syncAdminState();
+}
+
+function openEditZoneModal(zoneId) {
+  const zone = zonesCache.find((z) => Number(z.id) === Number(zoneId));
+  if (!zone) {
+    showError("Zone introuvable");
+    return;
+  }
+  el("edit-zone-id").value = zone.id ?? "";
+  el("edit-zone-nom").value = zone.nom ?? "";
+  el("edit-zone-commune").value = zone.commune ?? "";
+  el("edit-zone-description").value = zone.description ?? "";
+  el("edit-zone-latitude").value = zone.latitude ?? "";
+  el("edit-zone-longitude").value = zone.longitude ?? "";
+  el("edit-zone-geojson").value = zone.perimetre_geojson ?? "";
+  el("edit-zone-active").value = String(Number(zone.active ?? 1));
+  if (!editZoneModalInstance) {
+    editZoneModalInstance = new bootstrap.Modal(el("editZoneModal"));
+  }
+  editZoneModalInstance.show();
+}
+
+function openEditCameraModal(cameraId) {
+  const camera = camerasCache.find((c) => Number(c.id) === Number(cameraId));
+  if (!camera) {
+    showError("Caméra introuvable");
+    return;
+  }
+  el("edit-camera-id").value = camera.id ?? "";
+  el("edit-camera-nom").value = camera.nom ?? "";
+  el("edit-camera-rue").value = camera.rue ?? "";
+  el("edit-camera-commune").value = camera.commune ?? "";
+  el("edit-camera-latitude").value = camera.latitude ?? "";
+  el("edit-camera-longitude").value = camera.longitude ?? "";
+  el("edit-camera-active").value = String(Number(camera.active ?? 1));
+  if (!editCameraModalInstance) {
+    editCameraModalInstance = new bootstrap.Modal(el("editCameraModal"));
+  }
+  editCameraModalInstance.show();
+}
+
+document.addEventListener("click", (event) => {
+  const detailVehicleBtn = event.target.closest("button[data-action='detail-vehicle']");
+  if (detailVehicleBtn) {
+    const vehicleId = detailVehicleBtn.getAttribute("data-vehicle-id");
+    openVehicleDetailsModal(vehicleId);
+    return;
+  }
+
+  const documentsVehicleBtn = event.target.closest("button[data-action='documents-vehicle']");
+  if (documentsVehicleBtn) {
+    const vehicleId = documentsVehicleBtn.getAttribute("data-vehicle-id");
+    openVehicleDocumentsModal(vehicleId).catch((err) => showError(err.message));
+    return;
+  }
+
+  const detailOwnerBtn = event.target.closest("button[data-action='detail-owner']");
+  if (detailOwnerBtn) {
+    const ownerId = detailOwnerBtn.getAttribute("data-owner-id");
+    openOwnerDetailsModal(ownerId);
+    return;
+  }
+
+  const editUserBtn = event.target.closest("button[data-action='edit-user']");
+  if (editUserBtn) {
+    const userId = editUserBtn.getAttribute("data-user-id");
+    openEditUserModal(userId);
+    return;
+  }
+
+  const editVehicleBtn = event.target.closest("button[data-action='edit-vehicle']");
+  if (editVehicleBtn) {
+    const vehicleId = editVehicleBtn.getAttribute("data-vehicle-id");
+    openEditVehicleModal(vehicleId);
+    return;
+  }
+
+  const editOwnerBtn = event.target.closest("button[data-action='edit-owner']");
+  if (editOwnerBtn) {
+    const ownerId = editOwnerBtn.getAttribute("data-owner-id");
+    openEditOwnerModal(ownerId);
+    return;
+  }
+
+  const quickLinkBtn = event.target.closest("button[data-action='quick-link-vehicle']");
+  if (quickLinkBtn) {
+    const vehicleId = quickLinkBtn.getAttribute("data-vehicle-id");
+    quickLinkVehicle(vehicleId).catch((err) => showError(err.message));
+    return;
+  }
+
+  const quickUnlinkBtn = event.target.closest("button[data-action='quick-unlink-vehicle']");
+  if (quickUnlinkBtn) {
+    const vehicleId = quickUnlinkBtn.getAttribute("data-vehicle-id");
+    quickUnlinkVehicle(vehicleId).catch((err) => showError(err.message));
+    return;
+  }
+
+  const editZoneBtn = event.target.closest("button[data-action='edit-zone']");
+  if (editZoneBtn) {
+    const zoneId = editZoneBtn.getAttribute("data-zone-id");
+    openEditZoneModal(zoneId);
+    return;
+  }
+
+  const editCameraBtn = event.target.closest("button[data-action='edit-camera']");
+  if (editCameraBtn) {
+    const cameraId = editCameraBtn.getAttribute("data-camera-id");
+    openEditCameraModal(cameraId);
+    return;
+  }
+
+  const deleteZoneBtn = event.target.closest("button[data-action='delete-zone']");
+  if (deleteZoneBtn) {
+    const zoneId = Number(deleteZoneBtn.getAttribute("data-zone-id") || 0);
+    if (!zoneId) return;
+    if (!confirm("Supprimer cette zone géographique ?")) return;
+    apiJson("/admin/zones", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: zoneId }),
+    })
+      .then(() => syncAdminState())
+      .catch((err) => showError(err.message));
+    return;
+  }
+
+  const deleteCameraBtn = event.target.closest("button[data-action='delete-camera']");
+  if (deleteCameraBtn) {
+    const cameraId = Number(deleteCameraBtn.getAttribute("data-camera-id") || 0);
+    if (!cameraId) return;
+    if (!confirm("Supprimer cette caméra ?")) return;
+    apiJson("/admin/cameras", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: cameraId }),
+    })
+      .then(() => syncAdminState())
+      .catch((err) => showError(err.message));
+    return;
+  }
+
+  const deleteVehicleBtn = event.target.closest("button[data-action='delete-vehicle']");
+  if (deleteVehicleBtn) {
+    const vehicleId = Number(deleteVehicleBtn.getAttribute("data-vehicle-id") || 0);
+    if (!vehicleId) return;
+    if (!confirm("Supprimer ce véhicule ?")) return;
+    apiJson("/admin/vehicules", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: vehicleId }),
+    })
+      .then(() => syncAdminState())
+      .catch((err) => showError(err.message));
+    return;
+  }
+
+  const deleteOwnerBtn = event.target.closest("button[data-action='delete-owner']");
+  if (deleteOwnerBtn) {
+    const ownerId = Number(deleteOwnerBtn.getAttribute("data-owner-id") || 0);
+    if (!ownerId) return;
+    if (!confirm("Supprimer ce propriétaire ?")) return;
+    apiJson("/admin/proprietaires", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: ownerId }),
+    })
+      .then(() => syncAdminState())
+      .catch((err) => showError(err.message));
+  }
+});
+
+el("edit-user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = Object.fromEntries(new FormData(event.target).entries());
+    payload.id = Number(payload.id);
+    payload.is_active = Number(payload.is_active);
+    payload.push_enabled = Number(payload.push_enabled);
+    if (!payload.password) delete payload.password;
+    await apiJson("/admin/utilisateurs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (editUserModalInstance) editUserModalInstance.hide();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("edit-vehicle-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = new FormData(event.target);
+    if (!(payload.get("annee_fabrication") || "").toString().trim()) payload.delete("annee_fabrication");
+    if (!(payload.get("proprietaire_id") || "").toString().trim()) {
+      throw new Error("Un véhicule doit rester lié à un propriétaire.");
+    }
+    await apiJson("/admin/vehicules", {
+      method: "PUT",
+      body: payload,
+    });
+    if (editVehicleModalInstance) editVehicleModalInstance.hide();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("edit-owner-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = new FormData(event.target);
+    await apiJson("/admin/proprietaires", {
+      method: "PUT",
+      body: payload,
+    });
+    if (editOwnerModalInstance) editOwnerModalInstance.hide();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("edit-zone-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = Object.fromEntries(new FormData(event.target).entries());
+    payload.id = Number(payload.id);
+    payload.active = Number(payload.active);
+    if (payload.latitude === "") delete payload.latitude;
+    if (payload.longitude === "") delete payload.longitude;
+    if (payload.perimetre_geojson === "") delete payload.perimetre_geojson;
+    await apiJson("/admin/zones", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (editZoneModalInstance) editZoneModalInstance.hide();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("edit-camera-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  hideError();
+  try {
+    const payload = Object.fromEntries(new FormData(event.target).entries());
+    payload.id = Number(payload.id);
+    payload.active = Number(payload.active);
+    if (payload.latitude === "") delete payload.latitude;
+    if (payload.longitude === "") delete payload.longitude;
+    await apiJson("/admin/cameras", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (editCameraModalInstance) editCameraModalInstance.hide();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el("refresh-logs").addEventListener("click", async () => {
+  hideError();
+  try {
+    await loadLogs();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+async function bootstrapAdmin() {
+  hideError();
+  try {
+    await initPermissions();
+    await syncAdminState();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+bootstrapAdmin();
+</script>
+{% endblock %}

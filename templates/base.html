@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GombeTrack{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark app-navbar">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+        {% if app_logo_path %}
+        <img class="app-logo" src="/{{ app_logo_path }}" alt="Logo GombeTrack" style="width:52px;height:52px;object-fit:cover;border-radius:0.65rem;border:1px solid rgba(255,255,255,0.35);">
+        {% endif %}
+        <span>GombeTrack</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#appNav" aria-controls="appNav" aria-expanded="false" aria-label="Afficher la navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="appNav">
+      {% if session.get('user') %}
+      <div class="navbar-nav me-auto">
+        {% for item in nav_items %}
+        <a class="nav-link {{ 'active' if request.path.startswith(item.prefix) else '' }}" href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="navbar-nav {% if session.get('user') %}ms-auto{% else %}ms-auto w-100 justify-content-end{% endif %}">
+        <button id="btn-theme-toggle" class="btn btn-sm btn-outline-light me-2" type="button" title="Changer le thème">Mode Nuit</button>
+        {% if session.get('user') %}
+        <span class="navbar-text text-white-50 me-2">
+          {{ session['user']['username'] }} ({{ session['user']['role'] }})
+        </span>
+        <a class="nav-link" href="{{ url_for('logout') }}">Déconnexion</a>
+        {% else %}
+        <a class="nav-link" href="{{ url_for('login') }}">Connexion</a>
+        {% endif %}
+      </div>
+      </div>
+    </div>
+  </nav>
+  <main class="container py-4 app-main">
+    {% block content %}{% endblock %}
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='js/search.js') }}"></script>
+  <script>
+    (() => {
+      const html = document.documentElement;
+      const themeButton = document.getElementById("btn-theme-toggle");
+      const persistedTheme = localStorage.getItem("ui-theme") || "light";
+      html.setAttribute("data-theme", persistedTheme);
+      if (themeButton) {
+        themeButton.textContent = persistedTheme === "dark" ? "Mode Clair" : "Mode Nuit";
+        themeButton.addEventListener("click", () => {
+          const nextTheme = (html.getAttribute("data-theme") || "light") === "dark" ? "light" : "dark";
+          html.setAttribute("data-theme", nextTheme);
+          localStorage.setItem("ui-theme", nextTheme);
+          themeButton.textContent = nextTheme === "dark" ? "Mode Clair" : "Mode Nuit";
+        });
+      }
+
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      const toHex = (value) => value.toString(16).padStart(2, "0");
+      const rgbToHex = ({ r, g, b }) => `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      const shadeRgb = ({ r, g, b }, factor) => ({
+        r: clamp(Math.round(r * factor), 0, 255),
+        g: clamp(Math.round(g * factor), 0, 255),
+        b: clamp(Math.round(b * factor), 0, 255),
+      });
+      const normalizeRgb = ({ r, g, b }) => {
+        const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        if (luminance > 0.78) return shadeRgb({ r, g, b }, 0.65);
+        if (luminance < 0.22) {
+          return {
+            r: clamp(Math.round(r + (255 - r) * 0.35), 0, 255),
+            g: clamp(Math.round(g + (255 - g) * 0.35), 0, 255),
+            b: clamp(Math.round(b + (255 - b) * 0.35), 0, 255),
+          };
+        }
+        return { r, g, b };
+      };
+      const rgbSaturation = ({ r, g, b }) => {
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        if (max === 0) return 0;
+        return (max - min) / max;
+      };
+      const applyBrandPalette = (rgb) => {
+        const normalized = normalizeRgb(rgb);
+        const brand500 = rgbToHex(normalized);
+        const brand600 = rgbToHex(shadeRgb(normalized, 0.84));
+        const brand700 = rgbToHex(shadeRgb(normalized, 0.64));
+        const root = document.documentElement;
+        root.style.setProperty("--brand-rgb", `${normalized.r}, ${normalized.g}, ${normalized.b}`);
+        root.style.setProperty("--brand-500", brand500);
+        root.style.setProperty("--brand-600", brand600);
+        root.style.setProperty("--brand-700", brand700);
+      };
+      const extractLogoColor = (img) => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return null;
+        const w = 48;
+        const h = 48;
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+        const { data } = ctx.getImageData(0, 0, w, h);
+        const buckets = new Map();
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 150) continue;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          if (max < 25 || min > 245) continue;
+          const sat = rgbSaturation({ r, g, b });
+          if (sat < 0.08) continue;
+          const qr = Math.round(r / 24) * 24;
+          const qg = Math.round(g / 24) * 24;
+          const qb = Math.round(b / 24) * 24;
+          const key = `${qr},${qg},${qb}`;
+          const weight = 1 + sat * 2;
+          buckets.set(key, (buckets.get(key) || 0) + weight);
+        }
+        if (!buckets.size) return null;
+        const [best] = [...buckets.entries()].sort((a, b) => b[1] - a[1])[0];
+        const [r, g, b] = best.split(",").map((n) => clamp(Number(n), 0, 255));
+        return { r, g, b };
+      };
+      const logo = document.querySelector(".app-logo");
+      if (logo) {
+        const computeLogoTheme = () => {
+          try {
+            const color = extractLogoColor(logo);
+            if (color) applyBrandPalette(color);
+          } catch (_) {
+            // Keep default theme if extraction fails.
+          }
+        };
+        if (logo.complete) computeLogoTheme();
+        else logo.addEventListener("load", computeLogoTheme, { once: true });
+      }
+
+      const elements = document.querySelectorAll(".card, .result-box, .table-responsive, .nav-tabs, #map");
+      if (!elements.length) return;
+      elements.forEach((el, idx) => {
+        el.classList.add("ui-reveal");
+        el.style.transitionDelay = `${Math.min(idx * 30, 180)}ms`;
+      });
+      if (!("IntersectionObserver" in window)) {
+        elements.forEach((el) => el.classList.add("is-visible"));
+        return;
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              observer.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: "0px 0px -20px 0px" }
+      );
+      elements.forEach((el) => observer.observe(el));
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

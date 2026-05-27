@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Alertes - GombeTrack{% endblock %}
+
+{% block content %}
+<section class="page-hero mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <span class="hero-badge">Monitoring opérationnel</span>
+      <h2 class="h4 mt-2 mb-0">Centre d'alertes</h2>
+      <small class="text-muted">Suivi et traitement des alertes véhicules en temps réel</small>
+    </div>
+    <span class="badge text-bg-danger" id="alerts-count-badge">0 alerte</span>
+  </div>
+</section>
+
+<div class="card card-body shadow-sm mb-3">
+  <div class="row g-2">
+    <div class="col-md-3">
+      <input id="filter-plaque" class="form-control" placeholder="Filtre plaque">
+    </div>
+    <div class="col-md-3">
+      <select id="filter-type" class="form-select">
+        <option value="">Tous les types</option>
+        <option value="vole">Vole</option>
+        <option value="interdit">Interdit</option>
+        <option value="sous_enquete">Sous enquete</option>
+        <option value="admin_non_conforme">Pas en ordre administratif</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <select id="filter-statut" class="form-select">
+        <option value="envoyee">Envoyees</option>
+        <option value="intervention_en_cours">Intervention en cours</option>
+        <option value="traitee">Traitees</option>
+        <option value="fausse_alerte">Fausses alertes</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button id="btn-filter" class="btn btn-primary w-100">Filtrer</button>
+      <button id="btn-refresh-alerts" class="btn btn-outline-secondary w-100">Rafraîchir</button>
+    </div>
+  </div>
+</div>
+
+<div class="card card-body shadow-sm">
+  <div id="alerts-feedback" class="alert alert-info d-none py-2"></div>
+  <div class="table-responsive">
+    <table class="table table-striped align-middle mb-0 alerts-result-table" id="alerts-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Plaque</th>
+        <th>Type</th>
+        <th>Statut</th>
+        <th>Date</th>
+        <th>Lieu</th>
+        <th>Image</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const alertsFeedback = document.getElementById("alerts-feedback");
+let myPermissions = [];
+
+function hasPermission(permission) {
+  return myPermissions.includes(permission);
+}
+
+async function initPermissions() {
+  const response = await fetch("/admin/me");
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) return;
+  myPermissions = payload.permissions || [];
+}
+
+function setFeedback(message, isError = false) {
+  if (!message) {
+    alertsFeedback.classList.add("d-none");
+    return;
+  }
+  alertsFeedback.textContent = message;
+  alertsFeedback.classList.remove("d-none", "alert-info", "alert-danger");
+  alertsFeedback.classList.add(isError ? "alert-danger" : "alert-info");
+}
+
+function badgeType(type) {
+  const map = {
+    vole: "text-bg-danger",
+    interdit: "text-bg-warning",
+    sous_enquete: "text-bg-primary",
+    admin_non_conforme: "text-bg-dark",
+  };
+  return map[type] || "text-bg-secondary";
+}
+
+function typeLabel(type) {
+  const map = {
+    vole: "Vole",
+    interdit: "Interdit",
+    sous_enquete: "Sous enquete",
+    admin_non_conforme: "Pas en ordre administratif",
+  };
+  return map[type] || type || "-";
+}
+
+function badgeStatus(statut) {
+  const map = {
+    envoyee: "text-bg-danger",
+    intervention_en_cours: "text-bg-warning",
+    traitee: "text-bg-success",
+    fausse_alerte: "text-bg-secondary",
+  };
+  return map[statut] || "text-bg-dark";
+}
+
+function statusLabel(statut) {
+  const map = {
+    envoyee: "Envoyee",
+    intervention_en_cours: "Intervention en cours",
+    traitee: "Traitee",
+    fausse_alerte: "Fausse alerte",
+  };
+  return map[statut] || statut || "-";
+}
+
+function formatDate(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+async function loadAlerts() {
+  const statut = document.getElementById("filter-statut").value;
+  const plaque = encodeURIComponent(document.getElementById("filter-plaque").value.trim());
+  const type = document.getElementById("filter-type").value;
+  setFeedback("Chargement des alertes...");
+  const response = await fetch(`/alerts?statut=${encodeURIComponent(statut)}&plaque=${plaque}&type_alerte=${encodeURIComponent(type)}`);
+  const data = await response.json().catch(() => ({ items: [] }));
+  const tbody = document.querySelector("#alerts-table tbody");
+  tbody.innerHTML = "";
+  const items = data.items || [];
+  document.getElementById("alerts-count-badge").textContent = `${items.length} alerte${items.length > 1 ? "s" : ""}`;
+
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4"><div class="empty-state">Aucune alerte pour ces filtres.</div></td></tr>`;
+    setFeedback("");
+    return;
+  }
+
+  for (const item of items) {
+    const imageUrl = item.image_associee ? `/${String(item.image_associee).replace(/^\/+/, "")}` : "";
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><span class="badge rounded-pill alerts-id-badge">#${item.id}</span></td>
+      <td>
+        <div class="alerts-plate">${item.plaque || "-"}</div>
+        <small class="text-muted">Vehicule signale</small>
+      </td>
+      <td><span class="badge ${badgeType(item.type_alerte)}">${typeLabel(item.type_alerte)}</span></td>
+      <td><span class="badge ${badgeStatus(item.statut)}">${statusLabel(item.statut)}</span></td>
+      <td>
+        <div class="alerts-meta-main">${formatDate(item.date)}</div>
+        <small class="text-muted">Derniere mise a jour</small>
+      </td>
+      <td><span class="alerts-location">${item.lieu || "-"}</span></td>
+      <td>${imageUrl ? `<img src="${imageUrl}" alt="Alerte ${item.id}" class="result-preview-img-sm alerts-thumb">` : '<span class="text-muted small">-</span>'}</td>
+      <td class="alerts-actions">
+        ${
+          hasPermission("alertes:manage")
+            ? `
+              <button class="btn btn-sm btn-success" data-id="${item.id}" data-action="traitee">Traiter</button>
+              <button class="btn btn-sm btn-warning" data-id="${item.id}" data-action="fausse">Fausse alerte</button>
+            `
+            : '<span class="text-muted small">Lecture seule</span>'
+        }
+      </td>
+    `;
+    tbody.appendChild(row);
+  }
+  setFeedback("");
+}
+
+document.addEventListener("click", async (event) => {
+  if (!event.target.matches("button[data-id][data-action]")) return;
+  if (!hasPermission("alertes:manage")) return;
+  const alerteId = event.target.getAttribute("data-id");
+  const action = event.target.getAttribute("data-action");
+  const label = action === "fausse" ? "marquer comme fausse alerte" : "marquer comme traitée";
+  if (!confirm(`Confirmer ${label} pour l'alerte #${alerteId} ?`)) return;
+
+  event.target.disabled = true;
+  const endpoint = action === "fausse" ? "/alerts/false" : "/alerts/mark";
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ alerte_id: Number(alerteId) })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || `Erreur ${response.status}`);
+    }
+    setFeedback(payload.message || "Action effectuée.");
+    await loadAlerts();
+  } catch (error) {
+    setFeedback(error.message, true);
+  } finally {
+    event.target.disabled = false;
+  }
+});
+
+document.getElementById("btn-filter").addEventListener("click", loadAlerts);
+document.getElementById("btn-refresh-alerts").addEventListener("click", loadAlerts);
+document.getElementById("filter-type").addEventListener("change", loadAlerts);
+document.getElementById("filter-statut").addEventListener("change", loadAlerts);
+
+if (window.GTSearch) {
+  GTSearch.bindLiveSearch(document.getElementById("filter-plaque"), () => loadAlerts(), { delay: 350 });
+  GTSearch.bindVehicleAutocomplete(document.getElementById("filter-plaque"), {
+    onSelect: () => loadAlerts(),
+  });
+}
+
+(async () => {
+  await initPermissions();
+  if (!hasPermission("alertes:manage")) {
+    setFeedback("Mode lecture seule: actions non autorisées pour votre profil.");
+  }
+  await loadAlerts();
+})();
+</script>
+{% endblock %}

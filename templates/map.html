@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Carte - GombeTrack{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block content %}
+<div class="map-shell">
+  <div id="map"></div>
+
+  <div class="map-floating map-control-card">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+      <div>
+        <h2 class="h6 mb-0">Navigation intelligente</h2>
+        <small class="text-muted">Style Yango - suivi en temps réel</small>
+      </div>
+      <span class="badge text-bg-primary">LIVE</span>
+    </div>
+    <label class="form-label mb-1" for="plaque">Plaque véhicule</label>
+    <input id="plaque" class="form-control mb-2" placeholder="AB123CD">
+    <div class="d-flex gap-2 mb-2">
+      <button id="btn-trajectory" class="btn btn-primary flex-fill">Tracer</button>
+      <button id="btn-refresh-map" class="btn btn-outline-secondary">Rafraîchir</button>
+    </div>
+    <div class="d-flex gap-2 mb-2">
+      <button id="btn-center-me" class="btn btn-outline-success btn-sm flex-fill" type="button">Me localiser</button>
+      <button id="btn-reset-view" class="btn btn-outline-dark btn-sm flex-fill" type="button">Vue globale</button>
+    </div>
+    <div class="d-flex gap-2 mb-2">
+      <button id="btn-map-style-light" class="btn btn-sm btn-outline-primary flex-fill" type="button">Mode Clair</button>
+      <button id="btn-map-style-dark" class="btn btn-sm btn-outline-primary flex-fill" type="button">Mode Nuit</button>
+    </div>
+    <div class="small text-muted">
+      <div>Caméras: <strong id="map-kpi-cameras">0</strong></div>
+      <div>Zones: <strong id="map-kpi-zones">0</strong></div>
+    </div>
+  </div>
+
+  <div class="map-floating map-trip-card" id="map-trip-card">
+    <div class="fw-semibold mb-1">Trajet véhicule</div>
+    <div class="small text-muted mb-2" id="map-trip-status">Aucune trajectoire chargée.</div>
+    <div class="d-flex flex-wrap gap-2 small">
+      <span class="chip">Points: <strong id="map-trip-points">0</strong></span>
+      <span class="chip">Distance: <strong id="map-trip-distance">0 km</strong></span>
+      <span class="chip">Dernier passage: <strong id="map-trip-last">-</strong></span>
+    </div>
+  </div>
+
+  <div class="map-floating map-legend-card">
+    <small class="d-block"><span class="legend-dot legend-camera"></span> Caméras</small>
+    <small class="d-block"><span class="legend-dot legend-zone"></span> Zones</small>
+    <small class="d-block"><span class="legend-dot legend-route"></span> Trajet</small>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='js/map.js') }}"></script>
+{% endblock %}

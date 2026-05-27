@@ -1,0 +1,684 @@
+{% extends "base.html" %}
+{% block title %}Espace Organisme - GombeTrack{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h2 class="h4 mb-0">Espace organisme</h2>
+    <small class="text-muted" id="organisme-subtitle">
+      {% if org_info %}
+        {{ org_info.organisme|upper }} — {{ org_info.label }}
+      {% else %}
+        Validation documentaire
+      {% endif %}
+    </small>
+    {% if org_info and org_info.is_organisme_principal %}
+    <div class="mt-2">
+      <span class="badge text-bg-primary">ORGANISME PRINCIPAL</span>
+      <small class="text-muted d-block mt-1" id="organisme-mission">{{ org_info.role_description }}</small>
+    </div>
+    {% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('logout') }}">Déconnexion</a>
+  </div>
+</div>
+
+{% if org_info and org_info.is_organisme_principal %}
+<ul class="nav nav-tabs mb-3" id="dgi-main-tabs">
+  <li class="nav-item">
+    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-dgi-carte-grise" type="button">Validation carte grise</button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-dgi-registre" type="button">Registre national</button>
+  </li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="tab-dgi-carte-grise">
+{% endif %}
+
+<div class="card card-body shadow-sm mb-3">
+  <h4 class="h6 mb-2">Document géré par votre organisme</h4>
+  <p class="text-muted small mb-3" id="organisme-help">
+    Sélectionnez un véhicule enregistré dans la base, vérifiez le document papier, puis cochez « en ordre » si conforme.
+  </p>
+  <div class="row g-2 align-items-end mb-3">
+    <div class="col-md-4">
+      <label class="form-label" for="organisme-vehicle-filter">Filtrer la liste</label>
+      <input id="organisme-vehicle-filter" class="form-control" placeholder="Plaque, marque, modèle...">
+    </div>
+    <div class="col-md-5">
+      <label class="form-label" for="organisme-vehicle-select">Véhicule (base de données)</label>
+      <select id="organisme-vehicle-select" class="form-select">
+        <option value="">Chargement des véhicules...</option>
+      </select>
+      <small class="text-muted" id="organisme-vehicle-count"></small>
+    </div>
+    <div class="col-md-3">
+      <button id="organisme-load-btn" class="btn btn-primary w-100" type="button">Charger</button>
+    </div>
+  </div>
+  <div id="organisme-panel" class="vehicle-compliance-panel text-muted">
+    Sélectionnez un véhicule enregistré pour afficher et valider votre document.
+  </div>
+</div>
+
+{% if org_info and org_info.is_organisme_principal %}
+  </div>
+  <div class="tab-pane fade" id="tab-dgi-registre">
+    <div class="card card-body shadow-sm mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+          <h4 class="h6 mb-1">Base nationale d'immatriculation</h4>
+          <p class="text-muted small mb-0">
+            La DGI centralise l'ensemble des données d'identification des véhicules et de leurs propriétaires.
+          </p>
+        </div>
+        <button id="dgi-registry-refresh-btn" class="btn btn-outline-secondary btn-sm" type="button">Rafraîchir</button>
+      </div>
+      <div class="row g-2 mb-3" id="dgi-registry-kpis">
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="card card-body shadow-sm py-2"><small class="text-muted">Véhicules</small><div class="h5 mb-0" id="dgi-kpi-vehicules">0</div></div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="card card-body shadow-sm py-2"><small class="text-muted">Propriétaires</small><div class="h5 mb-0" id="dgi-kpi-proprietaires">0</div></div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="card card-body shadow-sm py-2"><small class="text-muted">Immatriculations (30 j)</small><div class="h5 mb-0" id="dgi-kpi-recent">0</div></div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="card card-body shadow-sm py-2"><small class="text-muted">Cartes grises OK</small><div class="h5 mb-0 text-success" id="dgi-kpi-cg-ok">0</div></div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="card card-body shadow-sm py-2"><small class="text-muted">Cartes grises manquantes</small><div class="h5 mb-0 text-danger" id="dgi-kpi-cg-missing">0</div></div>
+        </div>
+      </div>
+    </div>
+
+    <ul class="nav nav-pills mb-3" id="dgi-registry-tabs">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#dgi-pane-vehicules" type="button">Véhicules</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#dgi-pane-proprietaires" type="button">Propriétaires</button></li>
+    </ul>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="dgi-pane-vehicules">
+        <div class="row g-3">
+          <div class="col-lg-4">
+            <form id="dgi-vehicle-form" class="card card-body shadow-sm">
+              <h5 class="h6">Immatriculer / mettre à jour</h5>
+              <input type="hidden" name="id" id="dgi-vehicle-id">
+              <input class="form-control mb-2" name="plaque" id="dgi-vehicle-plaque" placeholder="Plaque" required>
+              <input class="form-control mb-2" name="marque" placeholder="Marque">
+              <input class="form-control mb-2" name="modele" placeholder="Modèle">
+              <input class="form-control mb-2" name="couleur" placeholder="Couleur">
+              <input class="form-control mb-2" name="type" placeholder="Type">
+              <input class="form-control mb-2" name="annee_fabrication" placeholder="Année" type="number">
+              <input class="form-control mb-2" name="numero_chassis" placeholder="Numéro de châssis">
+              <select class="form-select mb-2" name="proprietaire_id" id="dgi-vehicle-owner-select" required>
+                <option value="">Propriétaire (obligatoire)</option>
+              </select>
+              <input class="form-control mb-2" name="photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+              <div class="d-flex gap-2">
+                <button class="btn btn-primary flex-fill" type="submit" id="dgi-vehicle-submit">Enregistrer</button>
+                <button class="btn btn-outline-secondary" type="button" id="dgi-vehicle-reset">Nouveau</button>
+              </div>
+            </form>
+          </div>
+          <div class="col-lg-8">
+            <div class="card card-body shadow-sm">
+              <div class="d-flex gap-2 mb-2">
+                <input id="dgi-vehicle-search" class="form-control" placeholder="Recherche plaque, marque, propriétaire...">
+                <button id="dgi-vehicle-search-btn" class="btn btn-outline-secondary" type="button">Rechercher</button>
+              </div>
+              <small class="text-muted mb-2 d-block">Total: <span id="dgi-vehicles-count">0</span> véhicule(s)</small>
+              <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Plaque</th>
+                      <th>Marque / Modèle</th>
+                      <th>Propriétaire</th>
+                      <th>Carte grise</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dgi-vehicles-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="dgi-vehicle-detail" class="card card-body shadow-sm mt-3 d-none"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="dgi-pane-proprietaires">
+        <div class="row g-3">
+          <div class="col-lg-4">
+            <form id="dgi-owner-form" class="card card-body shadow-sm">
+              <h5 class="h6">Enregistrer un propriétaire</h5>
+              <input type="hidden" name="id" id="dgi-owner-id">
+              <input class="form-control mb-2" name="nom" placeholder="Nom" required>
+              <input class="form-control mb-2" name="prenom" placeholder="Prénom" required>
+              <input class="form-control mb-2" name="telephone" placeholder="Téléphone">
+              <input class="form-control mb-2" name="email" placeholder="Email">
+              <input class="form-control mb-2" name="adresse" placeholder="Adresse">
+              <input class="form-control mb-2" name="photo" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp">
+              <div class="d-flex gap-2">
+                <button class="btn btn-primary flex-fill" type="submit" id="dgi-owner-submit">Enregistrer</button>
+                <button class="btn btn-outline-secondary" type="button" id="dgi-owner-reset">Nouveau</button>
+              </div>
+            </form>
+          </div>
+          <div class="col-lg-8">
+            <div class="card card-body shadow-sm">
+              <div class="d-flex gap-2 mb-2">
+                <input id="dgi-owner-search" class="form-control" placeholder="Recherche nom, téléphone...">
+                <button id="dgi-owner-search-btn" class="btn btn-outline-secondary" type="button">Rechercher</button>
+              </div>
+              <small class="text-muted mb-2 d-block">Total: <span id="dgi-owners-count">0</span> propriétaire(s)</small>
+              <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Nom complet</th>
+                      <th>Téléphone</th>
+                      <th>Email</th>
+                      <th>Véhicules</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dgi-owners-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div id="organisme-feedback" class="alert alert-info mt-3 d-none"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const oe = (id) => document.getElementById(id);
+const isDgiPrincipal = {{ (org_info.is_organisme_principal if org_info and org_info.is_organisme_principal else False)|tojson }};
+let currentVehicleId = null;
+let vehiclesCache = [];
+let dgiOwnersCache = [];
+let currentDocumentType = {{ (org_info.type_document if org_info else "")|tojson }};
+
+function feedback(message, isError = false) {
+  const box = oe("organisme-feedback");
+  box.textContent = message;
+  box.classList.remove("d-none", "alert-info", "alert-danger");
+  box.classList.add(isError ? "alert-danger" : "alert-info");
+}
+
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `Erreur ${response.status}`);
+  return payload;
+}
+
+function vehicleTitle(vehicle = {}) {
+  const plaque = vehicle.plaque || "-";
+  const label = [vehicle.marque, vehicle.modele].filter(Boolean).join(" ");
+  return label ? `${plaque} – ${label}` : plaque;
+}
+
+function vehicleOptionLabel(vehicle = {}) {
+  return vehicleTitle(vehicle);
+}
+
+function syncVehicleSelect(selectedId = "") {
+  const select = oe("organisme-vehicle-select");
+  const count = oe("organisme-vehicle-count");
+  if (!select) return;
+  const selected = String(selectedId ?? "");
+  select.innerHTML = '<option value="">Sélectionner un véhicule</option>';
+  for (const vehicle of vehiclesCache) {
+    const option = document.createElement("option");
+    option.value = String(vehicle.id);
+    option.textContent = vehicleOptionLabel(vehicle);
+    select.appendChild(option);
+  }
+  if (selected) select.value = selected;
+  if (count) {
+    count.textContent = vehiclesCache.length
+      ? `${vehiclesCache.length} véhicule(s) enregistré(s) dans la base`
+      : "Aucun véhicule enregistré dans la base";
+  }
+}
+
+async function loadOrganVehicles({ search = "", preserveSelection = true } = {}) {
+  const previous = preserveSelection ? oe("organisme-vehicle-select").value : "";
+  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  const data = await api(`/organisme/vehicules${query}`);
+  vehiclesCache = data.items || [];
+  syncVehicleSelect(previous);
+  return vehiclesCache;
+}
+
+function formatVerificationDate(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("fr-FR");
+}
+
+function renderOrganPanel(report) {
+  const vehicle = report.vehicle || {};
+  const doc = report.document || {};
+  currentVehicleId = vehicle.id;
+  syncVehicleSelect(vehicle.id);
+  const checked = doc.en_ordre ? "checked" : "";
+  const icon = doc.en_ordre ? "☑" : "☐";
+  const verifierValue = doc.verifie_par || "";
+  const delaiInfo = doc.delai_validite ? `<small class="text-muted d-block">Délai : ${doc.delai_validite}</small>` : "";
+  const lastCheck = doc.derniere_verification
+    ? `<small class="text-muted d-block">Dernière vérification : ${formatVerificationDate(doc.derniere_verification)}</small>`
+    : "";
+  const expiryInfo =
+    doc.date_expiration && doc.validity_days
+      ? `<small class="text-muted d-block">Expire le : ${formatVerificationDate(doc.date_expiration)}</small>`
+      : doc.validity_days == null
+        ? '<small class="text-muted d-block">Validité : permanente</small>'
+        : "";
+  const expiryWarning = doc.expired
+    ? '<small class="text-danger d-block">Document expiré — nouvelle vérification requise</small>'
+    : doc.jours_restants != null && doc.en_ordre
+      ? `<small class="text-muted d-block">${doc.jours_restants} jour(s) restant(s)</small>`
+      : "";
+
+  oe("organisme-panel").innerHTML = `
+    <div class="vehicle-compliance-card">
+      <div class="vehicle-compliance-header">VÉHICULE : ${vehicleTitle(vehicle).toUpperCase()}</div>
+      <div class="vehicle-compliance-section-title">VALIDATION DE VOTRE DOCUMENT :</div>
+      <div class="vehicle-compliance-item">
+        <label class="d-flex align-items-start gap-2 mb-2">
+          <input type="checkbox" class="form-check-input mt-1" id="organisme-doc-checkbox" ${checked}>
+          <span>
+            <span class="vehicle-compliance-icon" id="organisme-doc-icon">${icon}</span>
+            <strong>${doc.label || "Document"} en ordre</strong>
+            <small class="text-muted d-block organisme-name">${report.organisme || doc.organisme || ""}</small>
+            ${delaiInfo}
+          </span>
+        </label>
+        <div class="row g-2 align-items-center">
+          <div class="col-md-6">
+            <input type="text" class="form-control form-control-sm" id="organisme-verifier" placeholder="Vérifié par" value="${verifierValue}">
+          </div>
+          <div class="col-md-6">
+            <small class="text-muted">${doc.action_gombetrack || doc.api_verification || ""}</small>
+          </div>
+        </div>
+        ${lastCheck}
+        ${expiryInfo}
+        ${expiryWarning}
+      </div>
+      <button type="button" class="btn btn-primary btn-sm mt-3" id="organisme-save-btn">ENREGISTRER LE STATUT</button>
+    </div>
+  `;
+
+  const checkbox = oe("organisme-doc-checkbox");
+  const iconEl = oe("organisme-doc-icon");
+  checkbox.addEventListener("change", () => {
+    iconEl.textContent = checkbox.checked ? "☑" : "☐";
+  });
+  oe("organisme-save-btn").addEventListener("click", saveOrganDocument);
+}
+
+async function loadOrganDocumentByVehicleId(vehiculeId) {
+  const id = Number(vehiculeId || 0);
+  if (!id) throw new Error("Sélectionnez un véhicule enregistré");
+  const report = await api(`/organisme/vehicules/${id}/document`);
+  renderOrganPanel(report);
+  return report;
+}
+
+async function saveOrganDocument() {
+  if (!currentVehicleId) throw new Error("Aucun véhicule sélectionné");
+  if (!confirm("Confirmer l'enregistrement du statut de votre document ?")) return;
+  const report = await api(`/organisme/vehicules/${currentVehicleId}/document`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      en_ordre: oe("organisme-doc-checkbox").checked,
+      verifie_par: oe("organisme-verifier").value.trim(),
+    }),
+  });
+  renderOrganPanel(report);
+  feedback("Statut enregistré");
+}
+
+function ownerOptionsHtml(selectedId = "") {
+  const selected = String(selectedId ?? "");
+  const options = ['<option value="">Sélectionner un propriétaire</option>'];
+  for (const owner of dgiOwnersCache) {
+    const label = `${owner.prenom || ""} ${owner.nom || ""}`.trim() || `ID ${owner.id}`;
+    const isSelected = selected !== "" && String(owner.id) === selected ? "selected" : "";
+    options.push(`<option value="${owner.id}" ${isSelected}>${label}</option>`);
+  }
+  return options.join("");
+}
+
+function syncDgiOwnerSelect(selectedId = "") {
+  const select = oe("dgi-vehicle-owner-select");
+  if (select) select.innerHTML = ownerOptionsHtml(selectedId);
+}
+
+function resetDgiVehicleForm() {
+  const form = oe("dgi-vehicle-form");
+  if (!form) return;
+  form.reset();
+  oe("dgi-vehicle-id").value = "";
+  oe("dgi-vehicle-submit").textContent = "Enregistrer";
+  syncDgiOwnerSelect();
+}
+
+function resetDgiOwnerForm() {
+  const form = oe("dgi-owner-form");
+  if (!form) return;
+  form.reset();
+  oe("dgi-owner-id").value = "";
+  oe("dgi-owner-submit").textContent = "Enregistrer";
+}
+
+async function loadDgiRegistryStats() {
+  if (!isDgiPrincipal) return;
+  const stats = await api("/organisme/dgi/registry/stats");
+  oe("dgi-kpi-vehicules").textContent = stats.total_vehicules ?? 0;
+  oe("dgi-kpi-proprietaires").textContent = stats.total_proprietaires ?? 0;
+  oe("dgi-kpi-recent").textContent = stats.immatriculations_30j ?? 0;
+  oe("dgi-kpi-cg-ok").textContent = stats.cartes_grises_valides ?? 0;
+  oe("dgi-kpi-cg-missing").textContent = stats.cartes_grises_manquantes ?? 0;
+}
+
+async function loadDgiOwners() {
+  if (!isDgiPrincipal) return;
+  const q = encodeURIComponent(oe("dgi-owner-search").value.trim());
+  const data = await api(`/organisme/dgi/registry/proprietaires?search=${q}`);
+  dgiOwnersCache = data.items || [];
+  oe("dgi-owners-count").textContent = String(dgiOwnersCache.length);
+  syncDgiOwnerSelect(oe("dgi-vehicle-owner-select")?.value || "");
+  const tbody = oe("dgi-owners-table-body");
+  tbody.innerHTML = "";
+  for (const owner of dgiOwnersCache) {
+    const fullName = `${owner.prenom || ""} ${owner.nom || ""}`.trim();
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${fullName || "-"}</td>
+      <td>${owner.telephone || "-"}</td>
+      <td>${owner.email || "-"}</td>
+      <td>${owner.vehicules_count ?? 0}</td>
+      <td><button class="btn btn-sm btn-outline-primary" type="button" data-action="edit-dgi-owner" data-owner-id="${owner.id}">Modifier</button></td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadDgiVehicles() {
+  if (!isDgiPrincipal) return;
+  const q = encodeURIComponent(oe("dgi-vehicle-search").value.trim());
+  const data = await api(`/organisme/dgi/registry/vehicules?search=${q}`);
+  const items = data.items || [];
+  oe("dgi-vehicles-count").textContent = String(items.length);
+  const tbody = oe("dgi-vehicles-table-body");
+  tbody.innerHTML = "";
+  for (const vehicle of items) {
+    const owner = vehicle.proprietaire_label || "-";
+    const badge = vehicle.carte_grise_en_ordre
+      ? '<span class="badge text-bg-success">En ordre</span>'
+      : `<span class="badge text-bg-warning">${vehicle.carte_grise_label || "Non conforme"}</span>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${vehicle.plaque || "-"}</strong></td>
+      <td>${[vehicle.marque, vehicle.modele].filter(Boolean).join(" ") || "-"}</td>
+      <td>${owner}</td>
+      <td>${badge}</td>
+      <td class="d-flex gap-1 flex-wrap">
+        <button class="btn btn-sm btn-outline-info" type="button" data-action="detail-dgi-vehicle" data-vehicle-id="${vehicle.id}">Détails</button>
+        <button class="btn btn-sm btn-outline-primary" type="button" data-action="edit-dgi-vehicle" data-vehicle-id="${vehicle.id}">Modifier</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function showDgiVehicleDetail(vehiculeId) {
+  const record = await api(`/organisme/dgi/registry/vehicules/${vehiculeId}`);
+  const vehicle = record.vehicle || {};
+  const owner = record.proprietaire || {};
+  const ownerName = `${owner.prenom || ""} ${owner.nom || ""}`.trim() || "-";
+  const panel = oe("dgi-vehicle-detail");
+  panel.classList.remove("d-none");
+  panel.innerHTML = `
+    <h5 class="h6 mb-2">Fiche nationale — ${vehicle.plaque || "-"}</h5>
+    <div class="row g-2 small">
+      <div class="col-md-6"><strong>Marque / Modèle :</strong> ${[vehicle.marque, vehicle.modele].filter(Boolean).join(" ") || "-"}</div>
+      <div class="col-md-6"><strong>Châssis :</strong> ${vehicle.numero_chassis || "-"}</div>
+      <div class="col-md-6"><strong>Propriétaire :</strong> ${ownerName}</div>
+      <div class="col-md-6"><strong>Téléphone :</strong> ${owner.telephone || "-"}</div>
+      <div class="col-md-6"><strong>Statut administratif :</strong> ${record.statut_administratif || "-"}</div>
+      <div class="col-md-6"><strong>Carte grise :</strong> ${record.carte_grise?.label || "-"}</div>
+    </div>
+  `;
+}
+
+async function editDgiVehicle(vehiculeId) {
+  const record = await api(`/organisme/dgi/registry/vehicules/${vehiculeId}`);
+  const vehicle = record.vehicle || {};
+  oe("dgi-vehicle-id").value = vehicle.id || "";
+  oe("dgi-vehicle-plaque").value = vehicle.plaque || "";
+  oe("dgi-vehicle-form").marque.value = vehicle.marque || "";
+  oe("dgi-vehicle-form").modele.value = vehicle.modele || "";
+  oe("dgi-vehicle-form").couleur.value = vehicle.couleur || "";
+  oe("dgi-vehicle-form").type.value = vehicle.type || "";
+  oe("dgi-vehicle-form").annee_fabrication.value = vehicle.annee_fabrication || "";
+  oe("dgi-vehicle-form").numero_chassis.value = vehicle.numero_chassis || "";
+  syncDgiOwnerSelect(vehicle.proprietaire_id || "");
+  oe("dgi-vehicle-submit").textContent = "Mettre à jour";
+}
+
+function editDgiOwner(ownerId) {
+  const owner = dgiOwnersCache.find((item) => String(item.id) === String(ownerId));
+  if (!owner) return;
+  oe("dgi-owner-id").value = owner.id || "";
+  oe("dgi-owner-form").nom.value = owner.nom || "";
+  oe("dgi-owner-form").prenom.value = owner.prenom || "";
+  oe("dgi-owner-form").telephone.value = owner.telephone || "";
+  oe("dgi-owner-form").email.value = owner.email || "";
+  oe("dgi-owner-form").adresse.value = owner.adresse || "";
+  oe("dgi-owner-submit").textContent = "Mettre à jour";
+}
+
+async function refreshDgiRegistry() {
+  await Promise.all([loadDgiRegistryStats(), loadDgiOwners(), loadDgiVehicles(), loadOrganVehicles()]);
+  feedback("Registre national actualisé");
+}
+
+oe("organisme-load-btn").addEventListener("click", async () => {
+  try {
+    await loadOrganDocumentByVehicleId(oe("organisme-vehicle-select").value);
+    feedback("Véhicule chargé");
+  } catch (err) {
+    oe("organisme-panel").innerHTML = `<div class="text-muted">${err.message}</div>`;
+    feedback(err.message, true);
+  }
+});
+
+oe("organisme-vehicle-select").addEventListener("change", async () => {
+  const vehiculeId = oe("organisme-vehicle-select").value;
+  if (!vehiculeId) return;
+  try {
+    await loadOrganDocumentByVehicleId(vehiculeId);
+    feedback("Véhicule chargé");
+  } catch (err) {
+    feedback(err.message, true);
+  }
+});
+
+if (window.GTSearch) {
+  GTSearch.bindLiveSearch(
+    oe("organisme-vehicle-filter"),
+    async (query) => {
+      try {
+        await loadOrganVehicles({ search: query, preserveSelection: true });
+      } catch (err) {
+        feedback(err.message, true);
+      }
+    },
+    { delay: 300, minLength: 0 }
+  );
+  GTSearch.bindVehicleAutocomplete(oe("organisme-vehicle-filter"), {
+    fillWithPlaque: false,
+    onSelect: async (vehicle) => {
+      if (!vehicle?.id) return;
+      oe("organisme-vehicle-filter").value = vehicle.plaque || GTSearch.extractPlaque(GTSearch.vehicleLabel(vehicle));
+      oe("organisme-vehicle-select").value = String(vehicle.id);
+      try {
+        await loadOrganDocumentByVehicleId(vehicle.id);
+        feedback("Véhicule chargé");
+      } catch (err) {
+        feedback(err.message, true);
+      }
+    },
+  });
+}
+
+if (isDgiPrincipal) {
+  oe("dgi-registry-refresh-btn")?.addEventListener("click", async () => {
+    try {
+      await refreshDgiRegistry();
+    } catch (err) {
+      feedback(err.message, true);
+    }
+  });
+  oe("dgi-vehicle-search-btn")?.addEventListener("click", () => loadDgiVehicles().catch((err) => feedback(err.message, true)));
+  oe("dgi-owner-search-btn")?.addEventListener("click", () => loadDgiOwners().catch((err) => feedback(err.message, true)));
+  oe("dgi-vehicle-reset")?.addEventListener("click", resetDgiVehicleForm);
+  oe("dgi-owner-reset")?.addEventListener("click", resetDgiOwnerForm);
+
+  oe("dgi-vehicle-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const form = event.target;
+      const payload = new FormData(form);
+      if (!(payload.get("annee_fabrication") || "").toString().trim()) payload.delete("annee_fabrication");
+      const vehicleId = (payload.get("id") || "").toString().trim();
+      const photo = form.querySelector('input[name="photo"]');
+      const hasPhoto = photo && photo.files && photo.files.length > 0;
+      let response;
+      if (vehicleId && !hasPhoto) {
+        const body = Object.fromEntries(payload.entries());
+        response = await fetch("/organisme/dgi/registry/vehicules", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } else {
+        response = await fetch("/organisme/dgi/registry/vehicules", {
+          method: vehicleId ? "PUT" : "POST",
+          body: payload,
+        });
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Erreur ${response.status}`);
+      resetDgiVehicleForm();
+      await refreshDgiRegistry();
+      feedback(data.message || "Véhicule enregistré");
+    } catch (err) {
+      feedback(err.message, true);
+    }
+  });
+
+  oe("dgi-owner-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const form = event.target;
+      const payload = new FormData(form);
+      const ownerId = (payload.get("id") || "").toString().trim();
+      const photo = form.querySelector('input[name="photo"]');
+      const hasPhoto = photo && photo.files && photo.files.length > 0;
+      let response;
+      if (ownerId && !hasPhoto) {
+        const body = Object.fromEntries(payload.entries());
+        response = await fetch("/organisme/dgi/registry/proprietaires", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } else {
+        response = await fetch("/organisme/dgi/registry/proprietaires", {
+          method: ownerId ? "PUT" : "POST",
+          body: payload,
+        });
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Erreur ${response.status}`);
+      resetDgiOwnerForm();
+      await refreshDgiRegistry();
+      feedback(data.message || "Propriétaire enregistré");
+    } catch (err) {
+      feedback(err.message, true);
+    }
+  });
+
+  oe("dgi-vehicles-table-body")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const vehicleId = button.getAttribute("data-vehicle-id");
+    try {
+      if (button.dataset.action === "detail-dgi-vehicle") await showDgiVehicleDetail(vehicleId);
+      if (button.dataset.action === "edit-dgi-vehicle") await editDgiVehicle(vehicleId);
+    } catch (err) {
+      feedback(err.message, true);
+    }
+  });
+
+  oe("dgi-owners-table-body")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='edit-dgi-owner']");
+    if (!button) return;
+    editDgiOwner(button.getAttribute("data-owner-id"));
+  });
+
+  if (window.GTSearch) {
+    GTSearch.bindLiveSearch(oe("dgi-vehicle-search"), () => loadDgiVehicles().catch((err) => feedback(err.message, true)), { delay: 350 });
+    GTSearch.bindLiveSearch(oe("dgi-owner-search"), () => loadDgiOwners().catch((err) => feedback(err.message, true)), { delay: 350 });
+    GTSearch.bindVehicleAutocomplete(oe("dgi-vehicle-search"), { onSelect: () => loadDgiVehicles().catch((err) => feedback(err.message, true)) });
+    GTSearch.bindOwnerAutocomplete(oe("dgi-owner-search"), { onSelect: () => loadDgiOwners().catch((err) => feedback(err.message, true)) });
+  }
+
+  document.querySelector('[data-bs-target="#tab-dgi-registre"]')?.addEventListener("shown.bs.tab", () => {
+    refreshDgiRegistry().catch((err) => feedback(err.message, true));
+  });
+}
+
+(async () => {
+  try {
+    const [meData] = await Promise.all([api("/organisme/me"), loadOrganVehicles()]);
+    if (meData.organisme) {
+      currentDocumentType = meData.organisme.type_document;
+      oe("organisme-subtitle").textContent = `${meData.organisme.organisme} — ${meData.organisme.label}`;
+      if (meData.organisme.is_organisme_principal && oe("organisme-mission")) {
+        oe("organisme-help").textContent =
+          `En tant qu'organisme principal, vous gérez le registre national et validez la carte grise. Délai : ${meData.organisme.delai_validite || "—"}.`;
+      } else {
+        oe("organisme-help").textContent =
+          `Vous validez uniquement : ${meData.organisme.label}. Délai : ${meData.organisme.delai_validite || "—"}. Action : ${meData.organisme.action_gombetrack || "—"}.`;
+      }
+    }
+    if (isDgiPrincipal) {
+      await loadDgiRegistryStats();
+    }
+  } catch (err) {
+    feedback(err.message, true);
+  }
+})();
+</script>
+{% endblock %}
